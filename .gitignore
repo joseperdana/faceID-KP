@@ -6,3 +6,9 @@ __pycache__/
 frontend/uploads/photobooth/*.jpg
 frontend/uploads/photobooth/*.gif
 !frontend/uploads/photobooth/.gitkeep
+
+# macOS
+.DS_Store
+
+# Agent tooling, kept locally — not part of the project
+.agents/
