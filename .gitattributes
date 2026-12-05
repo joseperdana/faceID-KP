@@ -1,0 +1,3 @@
+# Self-contained diagrams emitted by archify — artifacts, not hand-written source.
+# Excluded from GitHub's language statistics so they don't drown out the Python service.
+docs/diagrams/*.html linguist-generated=true
