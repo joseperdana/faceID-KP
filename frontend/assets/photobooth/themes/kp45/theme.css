@@ -1,0 +1,27 @@
+/* Tema KP45 — token layar stasiun.
+ *
+ * Warna ditulis sebagai kanal RGB ("R G B") supaya Tailwind tetap bisa memberi
+ * opasitas (`bg-pb-primary/20`). Nilainya sama persis dengan palet `merdeka`
+ * sebelum sistem tema, jadi tampilan KP45 tidak berubah.
+ */
+:root[data-pb-theme="kp45"] {
+    --pb-bg: 255 248 241;          /* #fff8f1 */
+    --pb-bg-dim: 229 217 191;      /* #e5d9bf */
+    --pb-surface: 250 237 210;     /* #faedd2 */
+    --pb-surface-hi: 244 231 204;  /* #f4e7cc */
+    --pb-text: 33 27 11;           /* #211b0b */
+    --pb-text-muted: 91 64 63;     /* #5b403f */
+    --pb-ink: 29 53 87;            /* #1d3557 navy: garis dan teks tegas */
+    --pb-primary: 183 16 42;       /* #b7102a */
+    --pb-primary-hi: 230 57 70;    /* #e63946 */
+    --pb-accent: 255 215 0;        /* #ffd700 */
+    --pb-paper: 253 240 213;       /* #fdf0d5 */
+
+    --pb-shadow: 4px 4px 0px #1d3557;
+    --pb-shadow-sm: 2px 2px 0px #1d3557;
+    --pb-shadow-lg: 6px 6px 0px #1d3557;
+
+    --pb-font-sans: "Plus Jakarta Sans", sans-serif;
+    --pb-font-display: "Bricolage Grotesque", sans-serif;
+    --pb-font-mono: "JetBrains Mono", monospace;
+}

@@ -1,10 +1,53 @@
-// --- KP45 Photo Strip & Animated GIF Engine ---
+// --- Photo Strip & Animated GIF Engine ---
+// Semua teks acara, warna canvas, dan font datang dari tema aktif (js/photobooth-themes.js).
 document.addEventListener('DOMContentLoaded', () => {
+    const theme = window.PB_THEME;
+    if (!theme) {
+        throw new Error('[photobooth] photobooth-themes.js belum dimuat.');
+    }
+    const brand = theme.brand;
+    const out = theme.output;
+
+    // Font canvas per peran ('display' | 'sans' | 'mono'). Tema boleh memaksa bobot,
+    // misalnya font yang hanya punya bobot 400.
+    function canvasFont(role, weight, px) {
+        const w = (out.weights && out.weights[role]) || weight;
+        return `${w} ${px}px ${out.fonts[role]}`;
+    }
+
+    // Tanggal di foto: tanggal acara kalau tema menetapkannya, selain itu hari ini.
+    function eventDateLabel() {
+        const date = theme.eventDate ? new Date(`${theme.eventDate}T12:00:00`) : new Date();
+        return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(date).toUpperCase();
+    }
+
+    function dateLine(dateStr) {
+        return `${dateStr} • ${brand.city}`;
+    }
+
+    // Teks dan elemen bersyarat di markup
+    document.querySelectorAll('[data-pb-text]').forEach(el => {
+        const value = brand[el.getAttribute('data-pb-text')];
+        if (typeof value === 'string') el.textContent = value;
+    });
+    document.querySelectorAll('[data-pb-show]').forEach(el => {
+        if (!theme.ui[el.getAttribute('data-pb-show')]) el.remove();
+    });
+
     // Stages & Layouts
     const welcomeStage = document.getElementById('welcome-stage');
     const cameraStage = document.getElementById('camera-stage');
+    // Tata letak yang tidak dipakai tema dibuang dari markup.
+    document.querySelectorAll('.layout-card').forEach(card => {
+        if (!theme.layouts.includes(card.getAttribute('data-layout'))) card.remove();
+    });
     const layoutCards = document.querySelectorAll('.layout-card');
-    const customCaptionInput = document.getElementById('custom-caption-input');
+    // Jumlah kolom kartu mengikuti jumlah tata letak tema (tidak ada kolom kosong).
+    const layoutGrid = layoutCards[0] && layoutCards[0].parentElement;
+    if (layoutGrid && layoutCards.length < 4) {
+        layoutGrid.classList.remove('sm:grid-cols-4');
+        layoutGrid.classList.add(`sm:grid-cols-${layoutCards.length}`);
+    }
     const btnStartSession = document.getElementById('btn-start-session');
     const btnCancelSession = document.getElementById('btn-cancel-session');
 
@@ -39,12 +82,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Result Modal & Dispenser Elements
     const resultModal = document.getElementById('result-modal');
-    const stitchPhotostripWrapper = document.getElementById('stitch-photostrip-wrapper');
-    const stripPreviewPhoto1 = document.getElementById('strip-preview-photo-1');
-    const stripPreviewPhoto2 = document.getElementById('strip-preview-photo-2');
-    const stripPreviewPhoto3 = document.getElementById('strip-preview-photo-3');
-    const stripPreviewMessage = document.getElementById('strip-preview-message');
-    const stripPreviewDate = document.getElementById('strip-preview-date');
     const canvasPhotostripWrapper = document.getElementById('canvas-photostrip-wrapper');
     const gifPreviewWrapper = document.getElementById('gif-preview-wrapper');
     const resultStripImg = document.getElementById('result-strip-img');
@@ -63,10 +100,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentStream = null;
     let isMirrored = true;
     let currentFacingMode = 'user';
-    let selectedLayout = '3-strip';
-    let targetPoses = 3;
+    const initialCard = document.querySelector('.layout-card.layout-card-active') || layoutCards[0];
+    if (initialCard) initialCard.classList.add('layout-card-active');
+    let selectedLayout = initialCard ? initialCard.getAttribute('data-layout') : '3-strip';
+    let targetPoses = initialCard ? (parseInt(initialCard.getAttribute('data-poses'), 10) || 3) : 3;
     let timerDuration = 3;
-    let remainingRetakes = 3;
+    let remainingRetakes = 2;
     let isSessionRunning = false;
     let capturedPoses = []; // Array of snapshot canvases
     let countdownInterval = null;
@@ -139,21 +178,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Timer Selector Buttons (on Welcome Stage)
-    if (timer3sBtn) {
-        timer3sBtn.addEventListener('click', () => {
-            timerDuration = 3;
-            timer3sBtn.className = "flex-1 py-2 px-3 text-xs font-display font-extrabold rounded-2xl bg-merdeka-navy text-white border-2 border-merdeka-navy shadow-pesta-sm transition-all cursor-pointer flex items-center justify-center gap-1.5";
-            timer5sBtn.className = "flex-1 py-2 px-3 text-xs font-display font-extrabold rounded-2xl bg-merdeka-surface-container text-merdeka-navy border-2 border-merdeka-navy hover:bg-white transition-all cursor-pointer flex items-center justify-center gap-1.5";
+    const TIMER_ON = "flex-1 py-2 px-3 text-xs font-display font-extrabold rounded-2xl bg-pb-ink text-white border-2 border-pb-ink shadow-pb-sm transition-all cursor-pointer flex items-center justify-center gap-1.5";
+    const TIMER_OFF = "flex-1 py-2 px-3 text-xs font-display font-extrabold rounded-2xl bg-pb-surface text-pb-ink border-2 border-pb-ink hover:bg-white transition-all cursor-pointer flex items-center justify-center gap-1.5";
+
+    function selectTimer(seconds) {
+        timerDuration = seconds;
+        [[timer3sBtn, 3], [timer5sBtn, 5]].forEach(([btn, s]) => {
+            if (!btn) return;
+            btn.className = (s === seconds) ? TIMER_ON : TIMER_OFF;
+            btn.setAttribute('aria-pressed', String(s === seconds));
         });
     }
 
-    if (timer5sBtn) {
-        timer5sBtn.addEventListener('click', () => {
-            timerDuration = 5;
-            timer5sBtn.className = "flex-1 py-2 px-3 text-xs font-display font-extrabold rounded-2xl bg-merdeka-navy text-white border-2 border-merdeka-navy shadow-pesta-sm transition-all cursor-pointer flex items-center justify-center gap-1.5";
-            timer3sBtn.className = "flex-1 py-2 px-3 text-xs font-display font-extrabold rounded-2xl bg-merdeka-surface-container text-merdeka-navy border-2 border-merdeka-navy hover:bg-white transition-all cursor-pointer flex items-center justify-center gap-1.5";
-        });
-    }
+    if (timer3sBtn) timer3sBtn.addEventListener('click', () => selectTimer(3));
+    if (timer5sBtn) timer5sBtn.addEventListener('click', () => selectTimer(5));
 
     // Camera Controls (Mirror & Switch)
     function applyMirrorState() {
@@ -185,15 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     availableVideoDevices.forEach((dev, idx) => {
                         const opt = document.createElement('option');
                         opt.value = dev.deviceId;
-                        let label = dev.label || `Kamera ${idx + 1}`;
-                        if (label.toLowerCase().includes('iphone')) {
-                            label = `📱 ${label}`;
-                        } else if (label.toLowerCase().includes('facetime') || label.toLowerCase().includes('built-in')) {
-                            label = `💻 ${label}`;
-                        } else {
-                            label = `📷 ${label}`;
-                        }
-                        opt.text = label;
+                        opt.text = dev.label || `Kamera ${idx + 1}`;
                         if (currentStream && currentStream.getVideoTracks()[0]) {
                             const currentTrack = currentStream.getVideoTracks()[0];
                             if (currentTrack.getSettings().deviceId === dev.deviceId) {
@@ -328,6 +358,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         cameraStage.classList.add('hidden');
         welcomeStage.classList.remove('hidden');
+        // Pesan rombongan sebelumnya tidak boleh terbawa ke rombongan berikutnya (audit PB-03).
+        if (modalCustomCaption) modalCustomCaption.value = '';
         remainingRetakes = 2;
         updateRetakeQuotaUI();
     }
@@ -337,7 +369,7 @@ document.addEventListener('DOMContentLoaded', () => {
         for (let i = 0; i < targetPoses; i++) {
             const dot = document.createElement('span');
             dot.id = `dot-pose-${i}`;
-            dot.className = "w-7 h-2.5 rounded-full bg-merdeka-surface-dim border border-merdeka-navy/30 transition-all";
+            dot.className = "w-7 h-2.5 rounded-full bg-pb-bg-dim border border-pb-ink/30 transition-all";
             poseDotsContainer.appendChild(dot);
         }
     }
@@ -346,9 +378,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const dot = document.getElementById(`dot-pose-${index}`);
         if (!dot) return;
         if (state === 'active') {
-            dot.className = "w-9 h-2.5 rounded-full bg-merdeka-red shadow-pesta-sm transition-all border-2 border-merdeka-navy";
+            dot.className = "w-9 h-2.5 rounded-full bg-pb-primary shadow-pb-sm transition-all border-2 border-pb-ink";
         } else if (state === 'done') {
-            dot.className = "w-7 h-2.5 rounded-full bg-merdeka-navy shadow-pesta-sm transition-all border-2 border-merdeka-navy";
+            dot.className = "w-7 h-2.5 rounded-full bg-pb-ink shadow-pb-sm transition-all border-2 border-pb-ink";
         }
     }
 
@@ -570,14 +602,10 @@ document.addEventListener('DOMContentLoaded', () => {
             srcY = (vH - srcH) / 2;
         }
 
-        ctx.save();
-        if (isMirrored) {
-            ctx.translate(targetW, 0);
-            ctx.scale(-1, 1);
-        }
-
+        // Pratinjau di layar boleh dicerminkan (seperti cermin), tetapi berkas foto
+        // selalu disimpan tidak tercermin supaya tulisan di spanduk dan baju terbaca
+        // normal (audit PB-04).
         ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, targetW, targetH);
-        ctx.restore();
 
         return frameCanvas;
     }
@@ -601,7 +629,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
     }
 
-    // --- 4. Editorial High-End Canvas Compositor (Stitch KP45 Design) ---
+    // --- 4. Canvas Compositor (warna, font, dan teks dari tema aktif) ---
     function getCustomCaption() {
         return (modalCustomCaption ? modalCustomCaption.value : '').trim();
     }
@@ -609,7 +637,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderCompositeStripCanvas() {
         const stripCanvas = document.createElement('canvas');
         const customCaption = getCustomCaption();
-        const todayStr = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()).toUpperCase();
+        const todayStr = eventDateLabel();
 
         let STRIP_W = 1080;
         let STRIP_H = 1920;
@@ -644,7 +672,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderVertical3StripStitch(ctx, W, H, poses, caption, dateStr) {
         // 1. Pure Crisp White Canvas
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = out.paper;
         ctx.fillRect(0, 0, W, H);
 
         const sideBarW = 125;
@@ -667,107 +695,107 @@ document.addEventListener('DOMContentLoaded', () => {
         // 3. Bottom White Footer Area (Generous breathing room)
         const footerY = startY + 3 * (photoH + gapY);
         if (caption && caption.trim().length > 0) {
-            ctx.fillStyle = '#b7102a';
-            ctx.font = '800 36px "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif';
+            ctx.fillStyle = out.caption;
+            ctx.font = canvasFont('display', 800, 36);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(caption.trim(), W / 2, footerY + 45);
 
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 18px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 18);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 85);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 85);
         } else {
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 20px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 20);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 65);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 65);
         }
 
         // 4. Left Crimson Red Column with Rotated Typography (Centered with textBaseline = 'middle')
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(0, 0, sideBarW, H);
 
         // Left Column: Top Subtitle
         ctx.save();
         ctx.translate(sideBarW / 2, 280);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
 
         // Left Column: Center Logo (True Mathematical Center)
         ctx.save();
         ctx.translate(sideBarW / 2, H / 2);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 68px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 68);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         // Left Column: Bottom Subtitle
         ctx.save();
         ctx.translate(sideBarW / 2, H - 280);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
 
         // 5. Right Crimson Red Column with Rotated Typography
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(W - sideBarW, 0, sideBarW, H);
 
         // Right Column: Top Subtitle
         ctx.save();
         ctx.translate(W - (sideBarW / 2), 280);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
 
         // Right Column: Center Logo (True Mathematical Center)
         ctx.save();
         ctx.translate(W - (sideBarW / 2), H / 2);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 68px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 68);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         // Right Column: Bottom Subtitle
         ctx.save();
         ctx.translate(W - (sideBarW / 2), H - 280);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
     }
 
     function renderVertical4Strip(ctx, W, H, poses, caption, dateStr) {
         // Pure White Canvas & Harmonized Merdeka Theme
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = out.paper;
         ctx.fillRect(0, 0, W, H);
 
         const sideBarW = 125;
@@ -789,119 +817,119 @@ document.addEventListener('DOMContentLoaded', () => {
         // Bottom Footer
         const footerY = startY + 4 * (photoH + gapY);
         if (caption && caption.trim().length > 0) {
-            ctx.fillStyle = '#b7102a';
-            ctx.font = '800 36px "Bricolage Grotesque", sans-serif';
+            ctx.fillStyle = out.caption;
+            ctx.font = canvasFont('display', 800, 36);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(caption.trim(), W / 2, footerY + 45);
 
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 18px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 18);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 85);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 85);
         } else {
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 20px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 20);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 65);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 65);
         }
 
         // Left Red Sidebar
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(0, 0, sideBarW, H);
 
         ctx.save();
         ctx.translate(sideBarW / 2, 340);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
 
         ctx.save();
         ctx.translate(sideBarW / 2, H / 2);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 68px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 68);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         ctx.save();
         ctx.translate(sideBarW / 2, H - 340);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
 
         // Right Red Sidebar
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(W - sideBarW, 0, sideBarW, H);
 
         ctx.save();
         ctx.translate(W - sideBarW / 2, 340);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
 
         ctx.save();
         ctx.translate(W - sideBarW / 2, H / 2);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 68px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 68);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         ctx.save();
         ctx.translate(W - sideBarW / 2, H - 340);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBandMuted;
+        ctx.font = canvasFont('sans', 700, 16);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.letterSpacing = '2px';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 0, 0);
+        ctx.fillText(brand.orgCaps, 0, 0);
         ctx.restore();
     }
 
     function renderBentoEditorialGrid(ctx, W, H, poses, caption, dateStr) {
         // Pure White Canvas & Top Merdeka Red Banner
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = out.paper;
         ctx.fillRect(0, 0, W, H);
 
         // Top Header Banner
         const bannerH = 130;
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(0, 0, W, bannerH);
 
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('sans', 800, 28);
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KOMISI PEMUDA GKI BROMO MALANG', 50, bannerH / 2);
+        ctx.fillText(brand.orgCaps, 50, bannerH / 2);
 
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 64px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 64);
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', W - 50, bannerH / 2);
+        ctx.fillText(brand.mark, W - 50, bannerH / 2);
 
         // 2x2 Photos in True 4:3 Ratio
         const marginX = 50;
@@ -924,29 +952,29 @@ document.addEventListener('DOMContentLoaded', () => {
         // Bottom Footer
         const footerY = startY + 2 * (photoH + gapY) + 10;
         if (caption && caption.trim().length > 0) {
-            ctx.fillStyle = '#b7102a';
-            ctx.font = '800 44px "Bricolage Grotesque", sans-serif';
+            ctx.fillStyle = out.caption;
+            ctx.font = canvasFont('display', 800, 44);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(caption.trim(), W / 2, footerY + 45);
 
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 22px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 22);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 95);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 95);
         } else {
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 26px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 26);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 65);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 65);
         }
     }
 
     function renderSingleWideEditorial(ctx, W, H, pose, caption, dateStr) {
         // Pure White Canvas & Left/Right Merdeka Red Bars
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = out.paper;
         ctx.fillRect(0, 0, W, H);
 
         const sideBarW = 90;
@@ -961,53 +989,53 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Left Red Sidebar
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(0, 0, sideBarW, H);
 
         ctx.save();
         ctx.translate(sideBarW / 2, H / 2);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 54px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 54);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         // Right Red Sidebar
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(W - sideBarW, 0, sideBarW, H);
 
         ctx.save();
         ctx.translate(W - sideBarW / 2, H / 2);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 54px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 54);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         // Bottom Footer
         const footerY = photoY + photoH + 30;
         if (caption && caption.trim().length > 0) {
-            ctx.fillStyle = '#b7102a';
-            ctx.font = '800 42px "Bricolage Grotesque", sans-serif';
+            ctx.fillStyle = out.caption;
+            ctx.font = canvasFont('display', 800, 42);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(caption.trim(), W / 2, footerY + 50);
 
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 22px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 22);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 100);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 100);
         } else {
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 26px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 26);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 70);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 70);
         }
     }
 
@@ -1021,7 +1049,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const ctx = canvas.getContext('2d');
 
         // Pure Crisp White Base
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = out.paper;
         ctx.fillRect(0, 0, W, H);
 
         const sideBarW = 40;
@@ -1034,61 +1062,61 @@ document.addEventListener('DOMContentLoaded', () => {
         drawImageCover(ctx, poseCanvas, photoX, photoY, photoW, photoH);
 
         // Left Red Sidebar
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(0, 0, sideBarW, H);
 
         ctx.save();
         ctx.translate(sideBarW / 2, H / 2);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 24px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 24);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         // Right Red Sidebar
-        ctx.fillStyle = '#b7102a';
+        ctx.fillStyle = out.band;
         ctx.fillRect(W - sideBarW, 0, sideBarW, H);
 
         ctx.save();
         ctx.translate(W - sideBarW / 2, H / 2);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 24px "Bricolage Grotesque", sans-serif';
+        ctx.fillStyle = out.onBand;
+        ctx.font = canvasFont('display', 900, 24);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('KP45', 0, 0);
+        ctx.fillText(brand.mark, 0, 0);
         ctx.restore();
 
         // Footer Area
         const footerY = photoY + photoH + 16;
         
         // Pose Badge (e.g. "POSE 1/3")
-        ctx.fillStyle = '#b7102a';
-        ctx.font = '800 13px "JetBrains Mono", monospace';
+        ctx.fillStyle = out.caption;
+        ctx.font = canvasFont('mono', 800, 13);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`POSE ${poseIdx + 1}/${totalPoses}`, W / 2, footerY + 12);
 
         if (caption && caption.trim().length > 0) {
-            ctx.fillStyle = '#b7102a';
-            ctx.font = '800 22px "Bricolage Grotesque", sans-serif';
+            ctx.fillStyle = out.caption;
+            ctx.font = canvasFont('display', 800, 22);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(caption.trim(), W / 2, footerY + 44);
 
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 13);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 76);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 76);
         } else {
-            ctx.fillStyle = '#211b0b';
-            ctx.font = '700 14px "JetBrains Mono", monospace';
+            ctx.fillStyle = out.ink;
+            ctx.font = canvasFont('mono', 700, 14);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${dateStr} • MALANG`, W / 2, footerY + 50);
+            ctx.fillText(dateLine(dateStr), W / 2, footerY + 50);
         }
 
         return canvas;
@@ -1109,9 +1137,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             try {
                 const customCaption = getCustomCaption();
-                const todayStr = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()).toUpperCase();
+                const todayStr = eventDateLabel();
 
-                // Render each frame inside the editorial KP45 frame
+                // Render each frame inside the theme's GIF frame
                 const framedFrames = poses.map((poseCanvas, idx) => {
                     const framedCanvas = renderFramedGifFrame(poseCanvas, idx, poses.length, customCaption, todayStr);
                     return framedCanvas.toDataURL('image/jpeg', 0.85);
@@ -1203,40 +1231,19 @@ document.addEventListener('DOMContentLoaded', () => {
     function showResultModal(uploadData, localStrip, localGif) {
         try { playPrinterSound(); } catch(e) {}
 
-        const customCaption = getCustomCaption();
-        const todayStr = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()).toUpperCase();
-
-        if (modalCustomCaption) {
-            modalCustomCaption.value = customCaption;
-        }
-
-        if (selectedLayout === '3-strip' && capturedPoses.length >= 3 && stitchPhotostripWrapper) {
-            stitchPhotostripWrapper.classList.remove('hidden');
-            if (canvasPhotostripWrapper) canvasPhotostripWrapper.classList.add('hidden');
-            
-            if (stripPreviewPhoto1 && capturedPoses[0]) stripPreviewPhoto1.src = capturedPoses[0].toDataURL('image/jpeg', 0.95);
-            if (stripPreviewPhoto2 && capturedPoses[1]) stripPreviewPhoto2.src = capturedPoses[1].toDataURL('image/jpeg', 0.95);
-            if (stripPreviewPhoto3 && capturedPoses[2]) stripPreviewPhoto3.src = capturedPoses[2].toDataURL('image/jpeg', 0.95);
-            if (stripPreviewMessage) stripPreviewMessage.innerText = customCaption; // Blank if empty
-            if (stripPreviewDate) stripPreviewDate.innerText = `${todayStr} • MALANG`;
-        } else {
-            if (stitchPhotostripWrapper) stitchPhotostripWrapper.classList.add('hidden');
-            if (canvasPhotostripWrapper) {
-                canvasPhotostripWrapper.classList.remove('hidden');
-                if (resultStripImg) resultStripImg.src = localStrip;
-            }
-        }
+        // Pratinjau = gambar canvas yang sama dengan berkas unduhan dan unggahan.
+        if (resultStripImg) resultStripImg.src = localStrip;
 
         if (btnDownloadStrip) {
             btnDownloadStrip.href = (uploadData && uploadData.download_url) || localStrip || '#';
-            btnDownloadStrip.download = `KP45_PhotoStrip_${(uploadData && uploadData.photo_id) || 'strip'}.jpg`;
+            btnDownloadStrip.download = `${brand.filePrefix}_PhotoStrip_${(uploadData && uploadData.photo_id) || 'strip'}.jpg`;
         }
 
         const gifUrl = (uploadData && uploadData.gif_download_url) || localGif;
         if (gifUrl && resultGifImg && btnDownloadGif && tabShowGif) {
             resultGifImg.src = gifUrl;
             btnDownloadGif.href = gifUrl;
-            btnDownloadGif.download = `KP45_Animated_${(uploadData && uploadData.photo_id) || 'gif'}.gif`;
+            btnDownloadGif.download = `${brand.filePrefix}_Animated_${(uploadData && uploadData.photo_id) || 'gif'}.gif`;
             btnDownloadGif.classList.remove('opacity-50', 'pointer-events-none');
             tabShowGif.classList.remove('hidden');
         } else if (btnDownloadGif && tabShowGif) {
@@ -1274,7 +1281,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     text: targetUrl,
                     width: 135,
                     height: 135,
-                    colorDark: "#1d3557",
+                    colorDark: out.qrDark,
                     colorLight: "#ffffff",
                     correctLevel: QRCode.CorrectLevel.M
                 });
@@ -1287,12 +1294,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateModalWithServerData(data) {
         if (data.download_url && btnDownloadStrip) {
             btnDownloadStrip.href = data.download_url;
-            btnDownloadStrip.download = `KP45_PhotoStrip_${data.photo_id}.jpg`;
+            btnDownloadStrip.download = `${brand.filePrefix}_PhotoStrip_${data.photo_id}.jpg`;
         }
         if (data.gif_download_url && btnDownloadGif && resultGifImg && tabShowGif) {
             resultGifImg.src = data.gif_download_url;
             btnDownloadGif.href = data.gif_download_url;
-            btnDownloadGif.download = `KP45_Animated_${data.photo_id}.gif`;
+            btnDownloadGif.download = `${brand.filePrefix}_Animated_${data.photo_id}.gif`;
             btnDownloadGif.classList.remove('opacity-50', 'pointer-events-none');
             tabShowGif.classList.remove('hidden');
         }
@@ -1302,26 +1309,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showStripTab() {
-        if (selectedLayout === '3-strip' && stitchPhotostripWrapper) {
-            stitchPhotostripWrapper.classList.remove('hidden');
-            if (canvasPhotostripWrapper) canvasPhotostripWrapper.classList.add('hidden');
-        } else {
-            if (stitchPhotostripWrapper) stitchPhotostripWrapper.classList.add('hidden');
-            if (canvasPhotostripWrapper) canvasPhotostripWrapper.classList.remove('hidden');
-        }
+        if (canvasPhotostripWrapper) canvasPhotostripWrapper.classList.remove('hidden');
         if (gifPreviewWrapper) gifPreviewWrapper.classList.add('hidden');
 
-        if (tabShowStrip) tabShowStrip.className = "py-1.5 px-5 bg-white border-2 border-merdeka-navy rounded-full text-xs md:text-sm font-display font-extrabold shadow-pesta-sm text-merdeka-red cursor-pointer";
-        if (tabShowGif) tabShowGif.className = "py-1.5 px-5 bg-merdeka-surface-container border-2 border-merdeka-navy rounded-full text-xs md:text-sm font-display font-bold text-merdeka-on-surface-variant hover:bg-white transition-all cursor-pointer";
+        if (tabShowStrip) tabShowStrip.className = "py-1.5 px-5 bg-white border-2 border-pb-ink rounded-full text-xs md:text-sm font-display font-extrabold shadow-pb-sm text-pb-primary cursor-pointer";
+        if (tabShowGif) tabShowGif.className = "py-1.5 px-5 bg-pb-surface border-2 border-pb-ink rounded-full text-xs md:text-sm font-display font-bold text-pb-text-muted hover:bg-white transition-all cursor-pointer";
     }
 
     function showGifTab() {
-        if (stitchPhotostripWrapper) stitchPhotostripWrapper.classList.add('hidden');
         if (canvasPhotostripWrapper) canvasPhotostripWrapper.classList.add('hidden');
         if (gifPreviewWrapper) gifPreviewWrapper.classList.remove('hidden');
 
-        if (tabShowGif) tabShowGif.className = "py-1.5 px-5 bg-white border-2 border-merdeka-navy rounded-full text-xs md:text-sm font-display font-extrabold shadow-pesta-sm text-merdeka-navy cursor-pointer";
-        if (tabShowStrip) tabShowStrip.className = "py-1.5 px-5 bg-merdeka-surface-container border-2 border-merdeka-navy rounded-full text-xs md:text-sm font-display font-bold text-merdeka-on-surface-variant hover:bg-white transition-all cursor-pointer";
+        if (tabShowGif) tabShowGif.className = "py-1.5 px-5 bg-white border-2 border-pb-ink rounded-full text-xs md:text-sm font-display font-extrabold shadow-pb-sm text-pb-ink cursor-pointer";
+        if (tabShowStrip) tabShowStrip.className = "py-1.5 px-5 bg-pb-surface border-2 border-pb-ink rounded-full text-xs md:text-sm font-display font-bold text-pb-text-muted hover:bg-white transition-all cursor-pointer";
     }
 
     if (tabShowStrip) tabShowStrip.addEventListener('click', showStripTab);
@@ -1330,23 +1330,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Live Custom Message Event Listener
     if (modalCustomCaption) {
         modalCustomCaption.addEventListener('input', () => {
-            const caption = modalCustomCaption.value.trim();
-            const todayStr = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()).toUpperCase();
-
-            // 1. Live update DOM preview text
-            if (stripPreviewMessage) {
-                stripPreviewMessage.innerText = caption; // Blank if empty
-            }
-
-            // 2. Re-render the composite canvas for download
+            // Gambar ulang canvas: pratinjau dan unduhan selalu sama.
             const updatedCanvas = renderCompositeStripCanvas();
             const updatedDataUrl = updatedCanvas.toDataURL('image/jpeg', 0.95);
             if (btnDownloadStrip) btnDownloadStrip.href = updatedDataUrl;
-
-            // 3. If non-3-strip layout, update the preview image as well
-            if (selectedLayout !== '3-strip' && resultStripImg) {
-                resultStripImg.src = updatedDataUrl;
-            }
+            if (resultStripImg) resultStripImg.src = updatedDataUrl;
         });
     }
 
@@ -1380,6 +1368,7 @@ document.addEventListener('DOMContentLoaded', () => {
         processAndDeliverOutputs,
         showResultModal,
         closeResultModal,
+        captureSingleFrame,
         getCapturedPoses: () => capturedPoses,
         setCapturedPoses: (poses) => { capturedPoses = poses; }
     };

@@ -68,7 +68,7 @@ def test_photobooth_page_interactions(page: Page):
     
     # Check Page Header
     expect(page).to_have_title(re.compile(r"KP45|Photobooth"))
-    expect(page.locator("text=KP45 PHOTOBOOTH")).to_be_visible()
+    expect(page.get_by_test_id("pb-header")).to_have_text("KP45 PHOTOBOOTH")
 
     # Check Landing Page Camera Preview & Controls
     expect(page.locator("#preview-video")).to_be_visible()
@@ -83,16 +83,16 @@ def test_photobooth_page_interactions(page: Page):
     timer_5s = page.locator("#timer-5s")
     expect(timer_3s).to_be_visible()
     expect(timer_5s).to_be_visible()
-    expect(timer_3s).to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(timer_3s).to_have_attribute("aria-pressed", "true")
 
     # Switch to 5s timer
     timer_5s.click()
-    expect(timer_5s).to_have_class(re.compile(r"bg-merdeka-navy"))
-    expect(timer_3s).not_to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(timer_5s).to_have_attribute("aria-pressed", "true")
+    expect(timer_3s).to_have_attribute("aria-pressed", "false")
 
     # Switch back to 3s timer
     timer_3s.click()
-    expect(timer_3s).to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(timer_3s).to_have_attribute("aria-pressed", "true")
     
     # Check 4 Layout Card selections on Welcome Stage
     layout_3strip = page.locator('[data-layout="3-strip"]')
@@ -165,7 +165,7 @@ def test_photobooth_retake_flow_and_timer_interval(page: Page):
     # Select 5s timer
     btn_5s = page.locator("#timer-5s")
     btn_5s.click()
-    expect(btn_5s).to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(btn_5s).to_have_attribute("aria-pressed", "true")
 
     # Start session
     page.locator("#btn-start-session").click()
@@ -178,7 +178,7 @@ def test_photobooth_retake_flow_and_timer_interval(page: Page):
     expect(page.locator("#welcome-stage")).to_be_visible()
 
 def test_photobooth_full_delivery_to_result_modal(page: Page):
-    """Test that photobooth completes output processing, opens result modal, renders Stitch photostrip, and updates custom caption in real-time."""
+    """Test that photobooth completes output processing, opens result modal, shows the canvas strip, and re-renders it when the caption changes."""
     butuh_fitur(page, "photobooth")
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
@@ -207,9 +207,10 @@ def test_photobooth_full_delivery_to_result_modal(page: Page):
     result_modal = page.locator("#result-modal")
     expect(result_modal).to_be_visible()
 
-    # Assert Stitch photostrip preview is visible
-    stitch_wrapper = page.locator("#stitch-photostrip-wrapper")
-    expect(stitch_wrapper).to_be_visible()
+    # Pratinjau adalah gambar canvas yang sama dengan berkas unduhan
+    strip_img = page.locator("#result-strip-img")
+    expect(strip_img).to_be_visible()
+    expect(strip_img).to_have_attribute("src", re.compile(r"^data:image/jpeg"))
 
     # Assert Download button is ready
     btn_download = page.locator("#btn-download-strip")
@@ -221,14 +222,61 @@ def test_photobooth_full_delivery_to_result_modal(page: Page):
     caption_input.fill("Geng Pemuda Bromo 2026")
     expect(caption_input).to_have_value("Geng Pemuda Bromo 2026")
 
-    # Assert live DOM preview text updates
-    preview_message = page.locator("#strip-preview-message")
-    expect(preview_message).to_have_text("Geng Pemuda Bromo 2026")
+    # Pratinjau dan tombol unduh digambar ulang dengan pesan baru
+    expect(strip_img).to_have_attribute("src", page.locator("#btn-download-strip").get_attribute("href"))
 
     # Close modal and verify return to welcome stage
     page.locator("#btn-retake").click()
     expect(result_modal).to_have_class(re.compile(r"hidden"))
     expect(page.locator("#welcome-stage")).to_be_visible()
+
+    # Pesan rombongan ini tidak boleh terbawa ke sesi berikutnya (audit PB-03)
+    expect(caption_input).to_have_value("")
+
+
+def test_photobooth_saves_frames_unmirrored(page: Page):
+    """Pratinjau boleh tercermin, tetapi frame yang disimpan sama dengan video asli (audit PB-04)."""
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth")
+    expect(page.locator("#preview-video")).to_have_class(re.compile(r"-scale-x-100"))
+    page.wait_for_function("() => document.getElementById('video-stream').videoWidth > 0")
+    diff = page.evaluate("""() => {
+        const video = document.getElementById('video-stream');
+        const saved = window.__photobooth.captureSingleFrame();
+        // Referensi: frame video yang sama, digambar tanpa cermin dengan potongan 4:3 yang sama
+        const ref = document.createElement('canvas');
+        ref.width = saved.width; ref.height = saved.height;
+        const vW = video.videoWidth, vH = video.videoHeight, r = saved.width / saved.height;
+        let sx = 0, sy = 0, sw = vW, sh = vH;
+        if (vW / vH > r) { sw = vH * r; sx = (vW - sw) / 2; } else { sh = vW / r; sy = (vH - sh) / 2; }
+        ref.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, ref.width, ref.height);
+        const a = saved.getContext('2d').getImageData(0, 0, saved.width, saved.height).data;
+        const b = ref.getContext('2d').getImageData(0, 0, ref.width, ref.height).data;
+        let total = 0;
+        for (let i = 0; i < a.length; i += 4) total += Math.abs(a[i] - b[i]);
+        return total / (a.length / 4);
+    }""")
+    assert diff < 1, f"Frame tersimpan berbeda dari video asli (rata-rata selisih {diff:.1f}); kemungkinan tercermin"
+
+
+@pytest.mark.parametrize("tema, judul, ada_4strip, ada_absen", [
+    ("kp45", "KP45 PHOTOBOOTH", True, True),
+    ("natal-2026", "Natal Pemuda 2026", False, False),
+])
+def test_photobooth_theme_switch(page: Page, tema, judul, ada_4strip, ada_absen):
+    """?tema= memilih teks, tata letak, dan tautan yang tampil; tema tak dikenal jatuh ke bawaan."""
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema={tema}")
+    expect(page.locator("html")).to_have_attribute("data-pb-theme", tema)
+    expect(page.get_by_test_id("pb-header")).to_have_text(judul)
+    expect(page.locator('[data-layout="4-strip"]')).to_have_count(1 if ada_4strip else 0)
+    expect(page.locator('header a[href="/"]')).to_have_count(1 if ada_absen else 0)
+
+
+def test_photobooth_unknown_theme_falls_back_to_default(page: Page):
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema=tidak-ada")
+    expect(page.locator("html")).to_have_attribute("data-pb-theme", "kp45")
 
 def test_login_page_form(page: Page):
     """Test Admin login page."""
