@@ -14,7 +14,7 @@ opencv-python-headless
 numpy
 pandas
 pydantic
-sentry-sdk
+sentry-sdk>=2,<3  # 3.x menghapus profiles_sample_rate yang dipakai main.py
 openpyxl
 slowapi
 pytest
