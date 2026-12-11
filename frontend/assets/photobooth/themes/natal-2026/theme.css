@@ -1,0 +1,40 @@
+/* Tema Natal Pemuda 2026 — token layar stasiun, versi sementara.
+ *
+ * Ini pemetaan palet Autumn Warm (mode "kertas", lihat docs/v3/PLAN_PHOTOBOOTH_NATAL.md §3)
+ * ke markup stasiun yang masih bergaya KP45. Tampilan stasiun "Malam Lilin" (mode gelap)
+ * menyusul bersama penyusunan ulang layar; token di sini dipilih supaya markup sekarang
+ * tetap terbaca dan kontrasnya lolos AA.
+ *
+ * Kontras (WCAG 2.x): teks cokelat di kertas 11.05, zaitun di kertas 5.74,
+ * teks putih di tombol anggur 12+, ikon emas terang di tombol anggur > 3.
+ */
+:root[data-pb-theme="natal-2026"] {
+    --pb-bg: 243 237 230;          /* #F3EDE6 kertas */
+    --pb-bg-dim: 232 211 168;      /* #E8D3A8 krem */
+    --pb-surface: 240 227 200;     /* #F0E3C8 gading */
+    --pb-surface-hi: 232 211 168;  /* #E8D3A8 krem */
+    --pb-text: 74 42 23;           /* #4A2A17 cokelat */
+    --pb-text-muted: 95 95 35;     /* #5F5F23 zaitun */
+    --pb-ink: 74 42 23;            /* #4A2A17 cokelat: garis dan teks tegas */
+    --pb-primary: 110 31 28;       /* #6E1F1C anggur */
+    --pb-primary-hi: 138 42 37;    /* #8A2A25 anggur terang, hanya untuk hover */
+    --pb-accent: 224 168 69;       /* #E0A845 emas terang: ikon di atas anggur/cokelat */
+    --pb-paper: 240 227 200;       /* #F0E3C8 gading */
+
+    /* Tanpa bayangan keras brutalis: bayangan lembut hangat. */
+    --pb-shadow: 0 1px 2px rgb(74 42 23 / 0.14), 0 6px 16px rgb(74 42 23 / 0.10);
+    --pb-shadow-sm: 0 1px 2px rgb(74 42 23 / 0.14);
+    --pb-shadow-lg: 0 2px 4px rgb(74 42 23 / 0.12), 0 12px 32px rgb(74 42 23 / 0.14);
+
+    --pb-font-sans: "Plus Jakarta Sans", sans-serif;
+    --pb-font-display: "DM Serif Display", Georgia, serif;
+    --pb-font-mono: "Plus Jakarta Sans", sans-serif;
+}
+
+/* DM Serif Display hanya punya bobot 400. Kelas font-extrabold/font-black di markup
+ * sekarang akan memicu tebal palsu dari browser; matikan sampai markup disusun ulang. */
+:root[data-pb-theme="natal-2026"] .font-display {
+    font-weight: 400;
+    font-synthesis: none;
+    letter-spacing: 0;
+}

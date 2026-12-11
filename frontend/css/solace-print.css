@@ -1,0 +1,255 @@
+/*
+ * Solace: animasi cetak "kamera kotak tua" (Agen D).
+ * Dipakai oleh frontend/js/solace/print.js. Semua elemen dibuat dan dibuang oleh JS.
+ *
+ * Kelas yang bisa dipakai agen utama:
+ *   .pbsp-overlay      lapisan layar penuh (z-index 90), dibuang saat selesai
+ *   .pbsp-print        <img> hasil akhir; posisi akhirnya = previewRect dari play()
+ *   .pbsp-print--rest  ditambahkan saat hasil sudah diam di posisi akhir
+ *   .pbsp-overlay--done   ditambahkan saat animasi selesai (latar sudah transparan)
+ *
+ * Aturan gerak: hanya transform dan opacity yang dianimasikan (Web Animations API).
+ * Ukuran dihitung sekali di JS lewat variabel CSS, tidak ada layout ulang per frame.
+ */
+
+.pbsp-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    overflow: hidden;
+    cursor: pointer;
+    contain: strict;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: 'Urbanist', 'Century Gothic', system-ui, sans-serif;
+}
+
+.pbsp-overlay--done,
+.pbsp-overlay--keep {
+    pointer-events: none;
+    cursor: default;
+}
+
+/* Latar: vinyet cokelat hangat, sumber cahaya di belakang kamera */
+.pbsp-backdrop {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(ellipse 46% 52% at var(--pbsp-cam-cx, 42%) var(--pbsp-cam-cy, 45%),
+            rgba(122, 74, 38, 0.55) 0%, rgba(74, 46, 28, 0.25) 45%, rgba(26, 18, 12, 0) 75%),
+        radial-gradient(ellipse 120% 95% at 50% 45%,
+            rgba(34, 23, 15, 0.88) 0%, rgba(26, 18, 12, 0.92) 55%, rgba(10, 7, 4, 0.98) 100%);
+    will-change: opacity;
+}
+
+/* Butiran film halus di atas latar, statis */
+.pbsp-grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0.07;
+    mix-blend-mode: screen;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 0.9  0 0 0 0 0.75  0 0 0 1.2 -0.25'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    pointer-events: none;
+}
+
+/* Bayangan lantai di bawah kamera */
+.pbsp-floor {
+    position: absolute;
+    left: var(--pbsp-cam-x);
+    top: calc(var(--pbsp-cam-y) + var(--pbsp-cam-h) * 0.86);
+    width: var(--pbsp-cam-w);
+    height: calc(var(--pbsp-cam-h) * 0.2);
+    background: radial-gradient(ellipse 50% 50% at 48% 50%, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) 70%);
+    will-change: opacity, transform;
+}
+
+.pbsp-camera {
+    position: absolute;
+    left: var(--pbsp-cam-x);
+    top: var(--pbsp-cam-y);
+    width: var(--pbsp-cam-w);
+    height: var(--pbsp-cam-h);
+    z-index: 3;
+    will-change: transform, opacity;
+    transform-origin: 50% 80%;
+}
+
+.pbsp-camera svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.45));
+}
+
+/* Kilau lensa saat rana berbunyi */
+.pbsp-glint {
+    position: absolute;
+    left: calc(var(--pbsp-cam-x) + var(--pbsp-cam-w) * 0.4286 - var(--pbsp-cam-h) * 0.22);
+    top: calc(var(--pbsp-cam-y) + var(--pbsp-cam-h) * 0.6 - var(--pbsp-cam-h) * 0.22);
+    width: calc(var(--pbsp-cam-h) * 0.44);
+    height: calc(var(--pbsp-cam-h) * 0.44);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 238, 205, 0.9) 0%, rgba(255, 196, 120, 0.35) 28%, rgba(255, 170, 90, 0) 62%);
+    mix-blend-mode: screen;
+    opacity: 0;
+    z-index: 4;
+    pointer-events: none;
+    will-change: opacity, transform;
+}
+
+/* Gulungan film: jendela mulai dari celah samping kamera sampai tepi kanan layar */
+.pbsp-filmwin {
+    position: absolute;
+    left: var(--pbsp-film-x);
+    top: var(--pbsp-film-y);
+    right: 0;
+    height: var(--pbsp-film-h);
+    overflow: hidden;
+    z-index: 2;
+    will-change: opacity, transform;
+}
+
+.pbsp-film {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: var(--pbsp-film-w);
+    border-radius: 0 3px 3px 0;
+    will-change: transform;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Dua dasar film: jingga (negatif) dan cokelat gelap (positif), disilang lewat opacity */
+.pbsp-film-base {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+.pbsp-film-base--neg {
+    background: linear-gradient(180deg, #8A4A1C 0%, #A35A22 48%, #7E4219 100%);
+}
+.pbsp-film-base--pos {
+    background: linear-gradient(180deg, #1C130D 0%, #2A1C12 50%, #160F0A 100%);
+    opacity: 0;
+    will-change: opacity;
+}
+
+/* Lubang sproket atas dan bawah, tampak diterangi dari belakang */
+.pbsp-perf {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: var(--pbsp-perf-h);
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10'><rect x='4' y='0.5' width='8' height='9' rx='1.6' fill='%23F3DFB8'/></svg>");
+    background-size: calc(var(--pbsp-perf-h) * 1.6) var(--pbsp-perf-h);
+    background-repeat: repeat-x;
+    opacity: 0.82;
+}
+.pbsp-perf--top { top: calc(var(--pbsp-film-h) * 0.06); }
+.pbsp-perf--bot { bottom: calc(var(--pbsp-film-h) * 0.06); }
+
+/* Cetakan tepi film: nomor bingkai dan tulisan generik */
+.pbsp-edge {
+    position: absolute;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: var(--pbsp-edge-fs);
+    line-height: 1;
+    letter-spacing: 0.08em;
+    color: #F0A85A;
+    opacity: 0.85;
+    white-space: nowrap;
+}
+
+.pbsp-frame {
+    position: absolute;
+    top: calc((var(--pbsp-film-h) - var(--pbsp-frame-h)) / 2);
+    width: var(--pbsp-frame-w);
+    height: var(--pbsp-frame-h);
+    border-radius: 2px;
+    overflow: hidden;
+    background: #0E0A07;
+}
+
+.pbsp-frame canvas,
+.pbsp-frame img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.pbsp-frame-neg {
+    will-change: opacity;
+}
+
+/* Kilap kimia saat bingkai "berkembang" */
+.pbsp-frame-wash {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, rgba(255, 226, 180, 0) 0%, rgba(255, 226, 180, 0.55) 50%, rgba(255, 226, 180, 0) 100%);
+    opacity: 0;
+    will-change: opacity, transform;
+}
+
+/* Hasil cetak akhir */
+.pbsp-print {
+    position: absolute;
+    display: block;
+    left: var(--pbsp-print-x);
+    top: var(--pbsp-print-y);
+    width: var(--pbsp-print-w);
+    height: var(--pbsp-print-h);
+    z-index: 6;
+    object-fit: contain;
+    transform-origin: 50% 50%;
+    will-change: transform, opacity;
+    box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.35),
+        0 24px 48px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+}
+.pbsp-print--rest {
+    opacity: 1;
+    transform: rotate(var(--pbsp-print-rot, -1.5deg));
+}
+
+/* Teks status kecil di bawah */
+.pbsp-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: max(4vh, 24px);
+    text-align: center;
+    color: #E9DCC0;
+    z-index: 5;
+    pointer-events: none;
+    will-change: opacity;
+}
+.pbsp-caption-title {
+    font-family: 'Urbanist', 'Century Gothic', system-ui, sans-serif;
+    font-size: clamp(18px, 2.2vw, 28px);
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+}
+.pbsp-caption-hint {
+    margin-top: 6px;
+    font-size: clamp(11px, 1vw, 13px);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(233, 220, 192, 0.62);
+}
+
+.pbsp-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}

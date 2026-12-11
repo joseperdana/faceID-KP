@@ -64,11 +64,11 @@ def test_kiosk_page_elements_and_manual_modal(page: Page, context: BrowserContex
 def test_photobooth_page_interactions(page: Page):
     """Test Nusantara Festive Light Photobooth UI controls, Landing Preview, 4 Layouts, 3s/5s Timers, and Stage transitions."""
     butuh_fitur(page, "photobooth")
-    page.goto(f"{BASE_URL}/photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
     
     # Check Page Header
     expect(page).to_have_title(re.compile(r"KP45|Photobooth"))
-    expect(page.locator("text=KP45 PHOTOBOOTH")).to_be_visible()
+    expect(page.get_by_test_id("pb-header")).to_have_text("KP45 PHOTOBOOTH")
 
     # Check Landing Page Camera Preview & Controls
     expect(page.locator("#preview-video")).to_be_visible()
@@ -83,16 +83,16 @@ def test_photobooth_page_interactions(page: Page):
     timer_5s = page.locator("#timer-5s")
     expect(timer_3s).to_be_visible()
     expect(timer_5s).to_be_visible()
-    expect(timer_3s).to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(timer_3s).to_have_attribute("aria-pressed", "true")
 
     # Switch to 5s timer
     timer_5s.click()
-    expect(timer_5s).to_have_class(re.compile(r"bg-merdeka-navy"))
-    expect(timer_3s).not_to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(timer_5s).to_have_attribute("aria-pressed", "true")
+    expect(timer_3s).to_have_attribute("aria-pressed", "false")
 
     # Switch back to 3s timer
     timer_3s.click()
-    expect(timer_3s).to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(timer_3s).to_have_attribute("aria-pressed", "true")
     
     # Check 4 Layout Card selections on Welcome Stage
     layout_3strip = page.locator('[data-layout="3-strip"]')
@@ -151,7 +151,7 @@ def test_photobooth_page_interactions(page: Page):
 def test_photobooth_retake_flow_and_timer_interval(page: Page):
     """Test timer intervals, mirror toggle on preview, and retake quota state."""
     butuh_fitur(page, "photobooth")
-    page.goto(f"{BASE_URL}/photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
 
     # Verify initial mirror state
     preview_vid = page.locator("#preview-video")
@@ -165,7 +165,7 @@ def test_photobooth_retake_flow_and_timer_interval(page: Page):
     # Select 5s timer
     btn_5s = page.locator("#timer-5s")
     btn_5s.click()
-    expect(btn_5s).to_have_class(re.compile(r"bg-merdeka-navy"))
+    expect(btn_5s).to_have_attribute("aria-pressed", "true")
 
     # Start session
     page.locator("#btn-start-session").click()
@@ -178,13 +178,13 @@ def test_photobooth_retake_flow_and_timer_interval(page: Page):
     expect(page.locator("#welcome-stage")).to_be_visible()
 
 def test_photobooth_full_delivery_to_result_modal(page: Page):
-    """Test that photobooth completes output processing, opens result modal, renders Stitch photostrip, and updates custom caption in real-time."""
+    """Test that photobooth completes output processing, opens result modal, shows the canvas strip, and re-renders it when the caption changes."""
     butuh_fitur(page, "photobooth")
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
 
-    page.goto(f"{BASE_URL}/photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
     page.wait_for_load_state("networkidle")
     
     if errors:
@@ -207,9 +207,10 @@ def test_photobooth_full_delivery_to_result_modal(page: Page):
     result_modal = page.locator("#result-modal")
     expect(result_modal).to_be_visible()
 
-    # Assert Stitch photostrip preview is visible
-    stitch_wrapper = page.locator("#stitch-photostrip-wrapper")
-    expect(stitch_wrapper).to_be_visible()
+    # Pratinjau adalah gambar canvas yang sama dengan berkas unduhan
+    strip_img = page.locator("#result-strip-img")
+    expect(strip_img).to_be_visible()
+    expect(strip_img).to_have_attribute("src", re.compile(r"^data:image/jpeg"))
 
     # Assert Download button is ready
     btn_download = page.locator("#btn-download-strip")
@@ -221,14 +222,95 @@ def test_photobooth_full_delivery_to_result_modal(page: Page):
     caption_input.fill("Geng Pemuda Bromo 2026")
     expect(caption_input).to_have_value("Geng Pemuda Bromo 2026")
 
-    # Assert live DOM preview text updates
-    preview_message = page.locator("#strip-preview-message")
-    expect(preview_message).to_have_text("Geng Pemuda Bromo 2026")
+    # Pratinjau dan tombol unduh digambar ulang dengan pesan baru
+    expect(strip_img).to_have_attribute("src", page.locator("#btn-download-strip").get_attribute("href"))
 
     # Close modal and verify return to welcome stage
     page.locator("#btn-retake").click()
     expect(result_modal).to_have_class(re.compile(r"hidden"))
     expect(page.locator("#welcome-stage")).to_be_visible()
+
+    # Pesan rombongan ini tidak boleh terbawa ke sesi berikutnya (audit PB-03)
+    expect(caption_input).to_have_value("")
+
+
+def test_photobooth_saves_frames_unmirrored(page: Page):
+    """Pratinjau boleh tercermin, tetapi frame yang disimpan sama dengan video asli (audit PB-04)."""
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
+    expect(page.locator("#preview-video")).to_have_class(re.compile(r"-scale-x-100"))
+    page.wait_for_function("() => document.getElementById('video-stream').videoWidth > 0")
+    diff = page.evaluate("""() => {
+        const video = document.getElementById('video-stream');
+        const saved = window.__photobooth.captureSingleFrame();
+        // Referensi: frame video yang sama, digambar tanpa cermin dengan potongan 4:3 yang sama
+        const ref = document.createElement('canvas');
+        ref.width = saved.width; ref.height = saved.height;
+        const vW = video.videoWidth, vH = video.videoHeight, r = saved.width / saved.height;
+        let sx = 0, sy = 0, sw = vW, sh = vH;
+        if (vW / vH > r) { sw = vH * r; sx = (vW - sw) / 2; } else { sh = vW / r; sy = (vH - sh) / 2; }
+        ref.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, ref.width, ref.height);
+        const a = saved.getContext('2d').getImageData(0, 0, saved.width, saved.height).data;
+        const b = ref.getContext('2d').getImageData(0, 0, ref.width, ref.height).data;
+        let total = 0;
+        for (let i = 0; i < a.length; i += 4) total += Math.abs(a[i] - b[i]);
+        return total / (a.length / 4);
+    }""")
+    assert diff < 1, f"Frame tersimpan berbeda dari video asli (rata-rata selisih {diff:.1f}); kemungkinan tercermin"
+
+
+@pytest.mark.parametrize("tema, judul, ada_4strip, ada_absen", [
+    ("kp45", "KP45 PHOTOBOOTH", True, True),
+    ("natal-2026", "Natal Pemuda 2026", False, False),
+    ("solace", "Solace", False, False),
+])
+def test_photobooth_theme_switch(page: Page, tema, judul, ada_4strip, ada_absen):
+    """?tema= memilih teks, tata letak, dan tautan yang tampil; tema tak dikenal jatuh ke bawaan."""
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema={tema}")
+    expect(page.locator("html")).to_have_attribute("data-pb-theme", tema)
+    expect(page.get_by_test_id("pb-header")).to_have_text(judul)
+    expect(page.locator('[data-layout="4-strip"]')).to_have_count(1 if ada_4strip else 0)
+    expect(page.locator('header a[href="/"]')).to_have_count(1 if ada_absen else 0)
+
+
+def test_photobooth_unknown_theme_falls_back_to_default(page: Page):
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema=tidak-ada")
+    expect(page.locator("html")).to_have_attribute("data-pb-theme", "solace")
+
+
+def test_photobooth_default_is_solace_with_two_album_layouts(page: Page):
+    """Tanpa ?tema=, stasiun memakai Solace (Natal Pemuda 2026) dengan dua tata letak album."""
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth")
+    expect(page.locator("html")).to_have_attribute("data-pb-theme", "solace")
+    expect(page.locator(".layout-card")).to_have_count(2)
+    expect(page.locator('[data-layout="solace-dinding"]')).to_have_count(1)
+    expect(page.locator('[data-layout="solace-album"]')).to_have_count(1)
+    # Solace: retake tanpa jatah, jadi lencana hitungan tidak tampil
+    expect(page.locator("#retake-quota-badge")).to_have_class(re.compile(r"\bhidden\b"))
+
+
+def test_photobooth_solace_print_animation_then_result_left_preview(page: Page):
+    """Solace: animasi cetak berjalan, lalu layar hasil tampil dengan pratinjau di kiri dan QR di kanan."""
+    butuh_fitur(page, "photobooth")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.route("**/api/photobooth/upload", lambda route: _balas_upload_sukses(route))
+    page.goto(f"{BASE_URL}/photobooth?tema=solace")
+    page.wait_for_function("() => window.__photobooth && window.PBSolace && window.PBSolace.print")
+    page.evaluate("""() => {
+        const poses = [0, 1, 2, 3].map(() => { const c = document.createElement('canvas'); c.width = 960; c.height = 720; c.getContext('2d').fillRect(0, 0, 960, 720); return c; });
+        window.__photobooth.setCapturedPoses(poses);
+        window.__photobooth.processAndDeliverOutputs();
+    }""")
+    expect(page.locator(".pbsp-overlay")).to_have_count(1)
+    expect(page.locator("#result-modal")).to_be_visible(timeout=8000)
+    expect(page.locator(".pbsp-overlay")).to_have_count(0, timeout=8000)
+    expect(page.locator("#qr-code-container img, #qr-code-container canvas").first).to_be_attached()
+    kiri = page.locator('[data-pb-col="preview"]').bounding_box()
+    kanan = page.locator('[data-pb-col="qr"]').bounding_box()
+    assert kiri["x"] < kanan["x"], "Pratinjau harus di kiri QR pada tema Solace"
 
 def test_login_page_form(page: Page):
     """Test Admin login page."""
@@ -459,3 +541,215 @@ def test_kiosk_still_shows_every_button_when_flags_cannot_be_read(page: Page, co
     page.goto(f"{BASE_URL}/")
     expect(page.locator('a[href="/photobooth"]')).to_be_visible()
     expect(page.locator('a[href="/register"]')).to_be_visible()
+
+
+def _png_warna(rgb):
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), rgb).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("png_ada, warna_pojok", [
+    (True, [255, 0, 0]),      # underlay PNG dipakai
+    (False, [110, 31, 28]),   # PNG gagal dimuat -> pita anggur versi kode (#6E1F1C)
+])
+def test_photobooth_spec_frame_uses_png_or_falls_back(page: Page, png_ada, warna_pojok):
+    """Bingkai renderFromSpec memakai PNG multimedia kalau ada, dan tetap utuh kalau PNG gagal."""
+    butuh_fitur(page, "photobooth")
+
+    def patch_tema(route):
+        resp = route.fetch()
+        body = re.sub(r"underlay: null(?=, overlay: null,\s*slots: \[\[160, 24)", "underlay: 'frames/uji.png'", resp.text(), count=1)
+        assert "frames/uji.png" in body
+        route.fulfill(response=resp, body=body)
+
+    page.route("**/photobooth-themes.js", patch_tema)
+    if png_ada:
+        page.route("**/frames/uji.png", lambda r: r.fulfill(status=200, content_type="image/png", body=_png_warna((255, 0, 0))))
+    else:
+        page.route("**/frames/uji.png", lambda r: r.fulfill(status=404, body=""))
+
+    page.goto(f"{BASE_URL}/photobooth?tema=natal-2026")
+    page.wait_for_function("() => window.__photobooth")
+    page.wait_for_load_state("networkidle")
+    pojok = page.evaluate("""() => {
+        const poses = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = 960; c.height = 720; return c; });
+        window.__photobooth.selectLayout('3-strip');
+        window.__photobooth.setCapturedPoses(poses);
+        const strip = window.__photobooth.renderCompositeStripCanvas();
+        return Array.from(strip.getContext('2d').getImageData(5, 5, 1, 1).data.slice(0, 3));
+    }""")
+    assert pojok == warna_pojok
+
+
+# --- QR hanya setelah upload berhasil (audit PB-01) dan reset otomatis (PB-09) ---
+
+QR_UJI = "http://photobooth.test/p/abcd1234"
+
+
+def _balas_upload_sukses(route, qr_url=QR_UJI):
+    import json
+    route.fulfill(status=200, content_type="application/json", body=json.dumps({
+        "status": "success", "photo_id": "abcd1234", "download_url": "/static/uji.jpg",
+        "gif_download_url": None, "qr_url": qr_url,
+    }))
+
+
+def _buka_layar_hasil(page: Page):
+    page.evaluate("""() => {
+        const c = document.createElement('canvas');
+        c.width = 640; c.height = 480;
+        c.getContext('2d').fillRect(0, 0, 640, 480);
+        window.__photobooth.setCapturedPoses([c, c, c]);
+        window.__photobooth.processAndDeliverOutputs();
+    }""")
+
+
+def _tunggu_request(page: Page, tertahan: list, jumlah: int = 1):
+    # Handler route dijalankan saat Playwright memproses event, jadi beri waktu.
+    for _ in range(100):
+        if len(tertahan) >= jumlah:
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("Request upload tidak pernah dikirim")
+
+
+def test_photobooth_qr_only_after_upload_succeeds(page: Page):
+    """QR tidak boleh tampil sebelum foto ada di server; hitungan reset baru jalan setelah QR siap."""
+    butuh_fitur(page, "photobooth")
+    tertahan = []
+    page.route("**/api/photobooth/upload", lambda route: tertahan.append(route))
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
+    page.wait_for_function("() => window.__photobooth")
+
+    _buka_layar_hasil(page)
+    expect(page.locator("#result-modal")).to_be_visible()
+    expect(page.locator("#qr-status")).to_be_visible()
+    expect(page.locator("#qr-status-text")).to_have_text("Menyiapkan kode QR...")
+    expect(page.locator("#qr-code-container")).to_be_empty()
+    expect(page.locator("#auto-reset-pill")).to_be_hidden()
+
+    _tunggu_request(page, tertahan)
+    _balas_upload_sukses(tertahan[0])
+
+    expect(page.locator("#qr-status")).to_be_hidden()
+    expect(page.locator("#qr-code-container")).to_have_attribute("title", QR_UJI)
+    expect(page.locator("#auto-reset-pill")).to_be_visible()
+
+
+def test_photobooth_qr_retry_resends_same_photo(page: Page):
+    """Upload gagal: pesan + Coba lagi, reset ditahan, dan Coba lagi mengirim foto yang sama."""
+    butuh_fitur(page, "photobooth")
+    isi = []
+
+    def upload(route):
+        isi.append(route.request.post_data)
+        if len(isi) == 1:
+            route.fulfill(status=500, content_type="application/json", body='{"status": "error"}')
+        else:
+            _balas_upload_sukses(route)
+
+    page.route("**/api/photobooth/upload", upload)
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
+    page.wait_for_function("() => window.__photobooth")
+
+    _buka_layar_hasil(page)
+    expect(page.locator("#qr-status-text")).to_have_text("Kode QR belum jadi")
+    expect(page.locator("#btn-qr-retry")).to_be_visible()
+    expect(page.locator("#qr-code-container")).to_be_empty()
+    expect(page.locator("#auto-reset-pill")).to_be_hidden()
+
+    page.locator("#btn-qr-retry").click()
+    expect(page.locator("#qr-status")).to_be_hidden()
+    expect(page.locator("#qr-code-container")).to_have_attribute("title", QR_UJI)
+    assert len(isi) == 2 and isi[0] == isi[1]
+
+
+def test_photobooth_late_upload_does_not_leak_into_next_session(page: Page):
+    """Jawaban upload rombongan lama tidak boleh memasang QR di layar rombongan berikutnya."""
+    butuh_fitur(page, "photobooth")
+    tertahan = []
+    page.route("**/api/photobooth/upload", lambda route: tertahan.append(route))
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
+    page.wait_for_function("() => window.__photobooth")
+
+    _buka_layar_hasil(page)
+    _tunggu_request(page, tertahan)
+    page.locator("#btn-retake").click()
+    expect(page.locator("#result-modal")).to_be_hidden()
+
+    _buka_layar_hasil(page)
+    _tunggu_request(page, tertahan, 2)
+    _balas_upload_sukses(tertahan[0], "http://photobooth.test/p/00000000")
+    page.wait_for_timeout(300)
+    expect(page.locator("#qr-status-text")).to_have_text("Menyiapkan kode QR...")
+    expect(page.locator("#qr-code-container")).to_be_empty()
+
+    _balas_upload_sukses(tertahan[1])
+    expect(page.locator("#qr-code-container")).to_have_attribute("title", QR_UJI)
+
+
+def test_photobooth_auto_reset_restarts_on_activity(page: Page):
+    """Sentuhan di layar hasil mengulang hitungan kembali-ke-awal."""
+    butuh_fitur(page, "photobooth")
+    page.route("**/api/photobooth/upload", lambda route: _balas_upload_sukses(route))
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
+    page.wait_for_function("() => window.__photobooth")
+
+    _buka_layar_hasil(page)
+    timer = page.locator("#auto-reset-timer")
+    expect(page.locator("#auto-reset-pill")).to_be_visible()
+    expect(timer).not_to_have_text("60 dtk", timeout=4000)
+
+    page.locator("#modal-custom-caption").click()
+    expect(timer).to_have_text("60 dtk")
+    expect(page.locator("#result-modal")).to_be_visible()
+
+
+# --- Kamera ditolak / terputus (audit PB-06) ---
+
+TOLAK_KAMERA = """
+    window.__tolakKamera = true;
+    const asli = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => window.__tolakKamera
+        ? Promise.reject(new DOMException('ditolak', 'NotAllowedError'))
+        : asli(c);
+"""
+
+
+def test_photobooth_camera_denied_shows_retry_and_locks_start(page: Page):
+    """Izin kamera ditolak: penyebab tampil di tempat kamera, Mulai terkunci, Coba lagi memulihkan."""
+    butuh_fitur(page, "photobooth")
+    page.add_init_script(TOLAK_KAMERA)
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
+
+    expect(page.locator("#camera-error-panel")).to_be_visible()
+    expect(page.locator("#camera-error-title")).to_have_text("Izin kamera ditolak")
+    expect(page.locator("#btn-start-session")).to_be_disabled()
+    expect(page.locator("#camera-device-select")).not_to_contain_text("Memuat")
+
+    page.evaluate("window.__tolakKamera = false")
+    page.locator("#btn-camera-retry").click()
+    expect(page.locator("#camera-error-panel")).to_be_hidden()
+    expect(page.locator("#btn-start-session")).to_be_enabled()
+    expect(page.locator("#btn-start-label")).to_have_text("Mulai Foto")
+
+
+def test_photobooth_camera_unplugged_mid_session_stops_session(page: Page):
+    """Kamera tercabut saat sesi: sesi berhenti (tidak memotret layar hitam) dan panel error tampil."""
+    butuh_fitur(page, "photobooth")
+    page.goto(f"{BASE_URL}/photobooth?tema=kp45")
+    page.locator("#btn-start-session").click()
+    expect(page.locator("#camera-stage")).to_be_visible()
+
+    page.evaluate("""() => document.getElementById('video-stream').srcObject
+        .getVideoTracks()[0].dispatchEvent(new Event('ended'))""")
+
+    expect(page.locator("#welcome-stage")).to_be_visible()
+    expect(page.locator("#camera-error-title")).to_have_text("Kamera terputus")
+    expect(page.locator("#btn-start-session")).to_be_disabled()
+    page.wait_for_timeout(1500)
+    expect(page.locator("#camera-stage")).to_be_hidden()
+    assert page.evaluate("window.__photobooth.getCapturedPoses().length") == 0

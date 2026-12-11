@@ -1,0 +1,88 @@
+/* Tema Solace: layar hasil dan kartu tata letak.
+ *
+ * Layar hasil: pratinjau di kiri (tempat foto mendarat setelah animasi cetak),
+ * QR dan tombol bertumpuk di kanan. Markup tetap satu untuk semua tema; tema lain
+ * memakai susunan tiga kolom bawaan.
+ */
+
+@media (min-width: 768px) {
+    :root[data-pb-theme="solace"] [data-pb-result-grid] {
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        grid-template-areas:
+            "preview qr"
+            "preview actions";
+        align-items: center;
+        column-gap: 3rem;
+    }
+    :root[data-pb-theme="solace"] [data-pb-col="preview"] { grid-area: preview; order: 0; }
+    :root[data-pb-theme="solace"] [data-pb-col="qr"] { grid-area: qr; order: 0; align-self: end; }
+    :root[data-pb-theme="solace"] [data-pb-col="actions"] { grid-area: actions; order: 0; align-self: start; }
+}
+
+/* QR lebih besar: dipindai dari HP yang dipegang di depan layar TV/proyektor. */
+:root[data-pb-theme="solace"] #qr-code-container,
+:root[data-pb-theme="solace"] #qr-code-container img,
+:root[data-pb-theme="solace"] #qr-code-container canvas {
+    width: 180px !important;
+    height: 180px !important;
+}
+
+/* Hasil foto: seperti cetakan yang diletakkan miring di meja, bukan strip. */
+:root[data-pb-theme="solace"] #canvas-photostrip-wrapper,
+:root[data-pb-theme="solace"] #gif-preview-wrapper {
+    max-width: 30rem;
+    transform: rotate(-1.5deg);
+    background: #F3EAD6;
+    padding: 10px;
+    border-radius: 2px;
+    box-shadow: 0 2px 4px rgb(42 26 16 / 0.25), 0 18px 40px rgb(42 26 16 / 0.35);
+    animation: none;
+}
+:root[data-pb-theme="solace"] #result-strip-img,
+:root[data-pb-theme="solace"] #result-gif-img {
+    max-height: 70vh;
+    border-radius: 0;
+}
+
+/* Celah printer KP45 tidak dipakai: foto keluar dari kamera kotak. */
+:root[data-pb-theme="solace"] [data-pb-col="preview"] > .rounded-full:first-child {
+    display: none;
+}
+
+/* Ilustrasi kecil di kartu tata letak. */
+.solace-card-art {
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px rgb(74 46 28 / 0.18);
+}
+.solace-card-art span {
+    position: absolute;
+    display: block;
+    background: #8C7A62;
+    box-shadow: 0 1px 2px rgb(42 26 16 / 0.35);
+}
+
+/* Dinding: krem dengan empat figura beda gaya. */
+:root[data-pb-theme="solace"] .layout-card > div.solace-card-art--dinding { background: #E9DCC0; }
+.solace-card-art--dinding span:nth-child(1) { left: 14%; top: 10%; width: 46%; height: 40%; border: 4px solid #B8913F; outline: 2px solid #E9DCC0; outline-offset: -7px; }
+.solace-card-art--dinding span:nth-child(2) { left: 66%; top: 14%; width: 22%; height: 28%; border: 3px solid #4A2E1C; }
+.solace-card-art--dinding span:nth-child(3) { left: 18%; top: 58%; width: 26%; height: 32%; border: 3px solid #B8913F; border-radius: 50%; background: #6B1E24; }
+.solace-card-art--dinding span:nth-child(4) { left: 52%; top: 54%; width: 34%; height: 30%; border: 2px solid #2A2420; transform: rotate(1.5deg); }
+
+/* Album: kertas bergaris diagonal, tiga cetakan miring. */
+:root[data-pb-theme="solace"] .layout-card > div.solace-card-art--album {
+    background:
+        repeating-linear-gradient(135deg, rgb(140 110 80 / 0.18) 0 2px, transparent 2px 6px),
+        #D9C7A3;
+}
+.solace-card-art--album span { border: 3px solid #F3EAD6; }
+.solace-card-art--album span:nth-child(1) { left: 8%; top: 8%; width: 58%; height: 30%; transform: rotate(-1.5deg); }
+.solace-card-art--album span:nth-child(2) { left: 30%; top: 40%; width: 56%; height: 26%; transform: rotate(2deg); }
+.solace-card-art--album span:nth-child(3) { left: 10%; top: 68%; width: 50%; height: 26%; transform: rotate(-1deg); }
+
+/* Layar hasil masuk hanya dengan memudar, tanpa geser: posisinya harus sudah diam
+ * saat cetakan dari animasi kamera meluncur ke kotak pratinjau. */
+@keyframes solace-result-in { from { opacity: 0; } to { opacity: 1; } }
+:root[data-pb-theme="solace"] #result-modal:not(.hidden) > div {
+    animation: solace-result-in 360ms ease-out both;
+}
