@@ -61,7 +61,7 @@ FLAGS = {
         "Arahkan ke form Lark setelah daftar atau absen. Matikan di luar acara besar.",
     ),
     "photobooth": (
-        "KP45 Photobooth",
+        "Photobooth",
         lambda: True,
         "Tampilkan dan buka halaman photobooth. Matikan di luar acara khusus.",
     ),
