@@ -115,7 +115,7 @@
                 <div class="lg:col-span-6 flex flex-col">
                     <div class="flex items-center justify-between mb-2.5">
                         <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span id="camera-live-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
                             <span class="text-xs font-display font-extrabold text-pb-ink uppercase tracking-wider">Preview Kamera</span>
                         </div>
                         
@@ -131,7 +131,17 @@
                     <div class="relative w-full aspect-[4/3] bg-black rounded-2xl overflow-hidden border-[3px] border-pb-ink flex items-center justify-center shadow-inner">
                         <!-- Preview Video Stream -->
                         <video id="preview-video" autoplay playsinline class="w-full h-full object-cover transform -scale-x-100"></video>
-                        
+
+                        <!-- Kamera gagal / terputus (audit PB-06): penyebab + coba lagi, di tempat kamera -->
+                        <div id="camera-error-panel" role="alert" class="hidden absolute inset-0 z-20 bg-pb-ink/90 flex flex-col items-center justify-center text-center gap-3 p-6">
+                            <svg class="w-10 h-10 text-pb-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2zM3 3l18 18" />
+                            </svg>
+                            <p id="camera-error-title" class="text-base md:text-lg font-display font-extrabold text-white leading-tight">Kamera tidak bisa dibuka</p>
+                            <p id="camera-error-hint" class="text-xs text-white/80 max-w-xs leading-snug"></p>
+                            <button type="button" id="btn-camera-retry" class="mt-1 px-5 py-2 bg-white hover:bg-pb-surface text-pb-ink font-display font-extrabold text-sm rounded-full border-2 border-pb-ink shadow-pb-sm cursor-pointer">Coba lagi</button>
+                        </div>
+
                         <!-- 4:3 Area Guide Frame -->
                         <div class="absolute inset-0 pointer-events-none border border-white/20 rounded-2xl flex items-center justify-center">
                             <div class="w-[88%] h-[88%] border-2 border-dashed border-white/35 rounded-xl flex items-end justify-start p-2.5">
@@ -169,7 +179,7 @@
                     
                     <div class="text-left">
                         <h2 data-pb-text="studioTitle" class="text-2xl md:text-3xl font-display font-extrabold text-pb-text tracking-tight leading-tight">KP45 Photo Studio</h2>
-                        <p class="text-xs text-pb-text-muted font-medium mt-0.5">
+                        <p data-pb-text="studioSub" class="text-xs text-pb-text-muted font-medium mt-0.5">
                             Pilih tata letak, atur jeda, dan abadikan momen kebersamaan.
                         </p>
                     </div>
@@ -213,6 +223,22 @@
                                 <span class="text-[11px] font-display font-extrabold text-pb-ink bg-pb-ink/10 px-2.5 py-0.5 rounded-full border border-pb-ink/30">4 Pose</span>
                             </button>
 
+                            <!-- Tema Solace: Dinding Figura (4 pose). Kartu yang bingkainya tidak ada di tema aktif dihapus oleh photobooth.js. -->
+                            <button type="button" class="layout-card p-3 rounded-2xl bg-pb-surface hover:bg-white border-2 border-pb-ink transition-all flex flex-col items-center justify-between cursor-pointer shadow-pb-sm" data-layout="solace-dinding" data-poses="4">
+                                <div class="solace-card-art solace-card-art--dinding w-full aspect-[4/5] rounded-xl mb-2" aria-hidden="true">
+                                    <span></span><span></span><span></span><span></span>
+                                </div>
+                                <span class="text-[11px] font-display font-extrabold px-2.5 py-1 leading-tight">Dinding Figura<br><span class="font-sans font-medium opacity-80">4 pose</span></span>
+                            </button>
+
+                            <!-- Tema Solace: Halaman Album (3 pose) -->
+                            <button type="button" class="layout-card p-3 rounded-2xl bg-pb-surface hover:bg-white border-2 border-pb-ink transition-all flex flex-col items-center justify-between cursor-pointer shadow-pb-sm" data-layout="solace-album" data-poses="3">
+                                <div class="solace-card-art solace-card-art--album w-full aspect-[4/5] rounded-xl mb-2" aria-hidden="true">
+                                    <span></span><span></span><span></span>
+                                </div>
+                                <span class="text-[11px] font-display font-extrabold px-2.5 py-1 leading-tight">Halaman Album<br><span class="font-sans font-medium opacity-80">3 pose</span></span>
+                            </button>
+
                             <!-- Layout 4: 1 Pose (Single Wide) -->
                             <button type="button" class="layout-card p-3 rounded-2xl bg-pb-surface hover:bg-white border-2 border-pb-ink transition-all flex flex-col items-center justify-between cursor-pointer shadow-pb-sm" data-layout="single-wide" data-poses="1">
                                 <div class="w-full aspect-[2/3] bg-white rounded-xl border border-pb-ink p-1.5 flex flex-col justify-start items-center mb-2 shadow-inner">
@@ -248,12 +274,12 @@
 
                     <!-- Start Button (Mulai Foto) -->
                     <div>
-                        <button type="button" id="btn-start-session" class="w-full py-3.5 md:py-4 px-6 bg-pb-primary hover:bg-pb-primary-hi text-white font-display font-extrabold text-base md:text-lg rounded-full border-[3px] border-pb-ink shadow-pb transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none cursor-pointer flex items-center justify-center gap-3">
+                        <button type="button" id="btn-start-session" disabled class="w-full py-3.5 md:py-4 px-6 bg-pb-primary hover:bg-pb-primary-hi text-white font-display font-extrabold text-base md:text-lg rounded-full border-[3px] border-pb-ink shadow-pb transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none cursor-pointer flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:translate-x-0 disabled:active:translate-y-0">
                             <svg class="w-5 h-5 md:w-6 md:h-6 text-pb-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
                             </svg>
-                            <span>Mulai Foto</span>
+                            <span id="btn-start-label">Menyiapkan kamera...</span>
                         </button>
                     </div>
 
@@ -325,7 +351,7 @@
                             </svg>
                             <span class="hidden sm:inline">Ulangi Pose</span>
                             <span class="sm:hidden">Ulangi</span>
-                            (<span id="retake-quota-btn-text">2x</span>)
+                            <span data-pb-retake-quota>(<span id="retake-quota-btn-text">2x</span>)</span>
                         </button>
                         <button type="button" id="btn-next-pose" class="px-4 md:px-5 py-2 bg-pb-primary hover:bg-pb-primary-hi text-white border-2 border-pb-ink font-display font-extrabold text-xs rounded-full shadow-pb-sm active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center gap-1.5 cursor-pointer">
                             <span>Lanjut</span>
@@ -384,14 +410,15 @@
             <!-- Modal Header with Auto-Reset Timer -->
             <div class="w-full flex justify-between items-center mb-5 pb-3.5 border-b-2 border-pb-ink/15">
                 <div>
-                    <h3 class="text-xl md:text-2xl font-display font-extrabold text-pb-text tracking-tight">Foto Selesai!</h3>
-                    <p class="text-xs text-pb-text-muted font-medium mt-0.5">Lihat hasil foto strip dan unduh ke galeri ponsel.</p>
+                    <h3 data-pb-text="resultTitle" class="text-xl md:text-2xl font-display font-extrabold text-pb-text tracking-tight">Foto Selesai!</h3>
+                    <p data-pb-text="resultSub" class="text-xs text-pb-text-muted font-medium mt-0.5">Lihat hasil foto strip dan unduh ke galeri ponsel.</p>
                 </div>
                 
                 <div class="flex items-center gap-3">
-                    <div class="flex items-center gap-1.5 bg-pb-surface border-2 border-pb-ink px-3.5 py-1 rounded-full text-xs font-display font-black text-pb-text shadow-pb-sm">
-                        <span>Reset:</span>
-                        <span id="auto-reset-timer">45s</span>
+                    <!-- Hitungan baru jalan setelah QR siap, dan diulang setiap ada sentuhan (audit PB-09) -->
+                    <div id="auto-reset-pill" class="hidden flex items-center gap-1.5 bg-pb-surface border-2 border-pb-ink px-3.5 py-1 rounded-full text-xs font-display font-bold text-pb-text shadow-pb-sm">
+                        <span>Kembali ke awal dalam</span>
+                        <span id="auto-reset-timer" class="font-black tabular-nums">60 dtk</span>
                     </div>
                     <button id="btn-close-modal" type="button" aria-label="Tutup dan mulai sesi baru" class="text-pb-text-muted hover:text-pb-text p-1 text-2xl font-mono leading-none cursor-pointer">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -400,39 +427,43 @@
             </div>
 
             <!-- 3-Column Showcase: Left QR (3 cols) + Center Hero Strip (6 cols) + Right Action Buttons (3 cols) -->
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 items-center">
+            <div data-pb-result-grid class="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 items-center">
                 
                 <!-- Left Side: QR Code for Download (3 cols) -->
-                <div class="md:col-span-3 flex flex-col items-center justify-center order-2 md:order-1 bg-pb-surface p-4 md:p-5 rounded-3xl border-[3px] border-pb-ink shadow-pb text-center">
-                    <h4 class="font-display font-black text-sm md:text-base text-pb-text leading-tight mb-3">
+                <div data-pb-col="qr" class="md:col-span-3 flex flex-col items-center justify-center order-2 md:order-1 bg-pb-surface p-4 md:p-5 rounded-3xl border-[3px] border-pb-ink shadow-pb text-center">
+                    <h4 data-pb-text="qrTitle" class="font-display font-black text-sm md:text-base text-pb-text leading-tight mb-3">
                         Scan untuk<br>Download ke HP
                     </h4>
                     <div class="bg-white p-3 rounded-2xl border-2 border-pb-ink shadow-pb-sm relative flex items-center justify-center">
-                        <div id="qr-code-container">
-                            <!-- QR Code renders here -->
+                        <div id="qr-code-container" class="w-[135px] h-[135px]">
+                            <!-- QR digambar di sini, hanya setelah upload berhasil (audit PB-01) -->
+                        </div>
+                        <div id="qr-status" role="status" aria-live="polite" class="hidden absolute inset-0 z-10 bg-white rounded-2xl flex flex-col items-center justify-center text-center gap-2 p-3">
+                            <span id="qr-status-text" class="text-xs font-display font-bold text-pb-text leading-tight">Menyiapkan kode QR...</span>
+                            <button type="button" id="btn-qr-retry" class="hidden px-4 py-1.5 bg-pb-primary hover:bg-pb-primary-hi text-white font-display font-extrabold text-xs rounded-full border-2 border-pb-ink shadow-pb-sm cursor-pointer">Coba lagi</button>
                         </div>
                         <div class="absolute inset-0 border-2 border-dashed border-pb-primary pointer-events-none m-1.5 rounded-xl"></div>
                     </div>
-                    <span class="inline-block mt-3 px-3 py-0.5 bg-pb-primary text-white font-display font-black text-[10px] rounded-full border-2 border-pb-ink shadow-pb-sm">
+                    <span class="inline-block mt-3 px-3 py-0.5 bg-pb-primary text-white font-display font-black text-[10px] rounded-full border-2 border-pb-ink shadow-pb-sm" data-pb-text="qrBadge">
                         SCAN DI HP
                     </span>
-                    <p class="text-[11px] text-pb-text-muted font-medium mt-2 leading-tight">
+                    <p data-pb-text="qrHint" class="text-[11px] text-pb-text-muted font-medium mt-2 leading-tight">
                         Simpan memori seru ini ke galerimu.
                     </p>
                 </div>
 
                 <!-- Center: HERO Photo Strip & GIF Preview (6 cols) -->
-                <div class="md:col-span-6 flex flex-col items-center justify-center order-1 md:order-2">
+                <div data-pb-col="preview" class="md:col-span-6 flex flex-col items-center justify-center order-1 md:order-2">
                     
                     <!-- Printer Dispenser Slot Visual -->
                     <div class="w-full max-w-[360px] h-3 bg-pb-ink rounded-full shadow-inner mb-[-6px] z-20 border-2 border-slate-700"></div>
 
                     <!-- Dual Output Tabs (Photo Strip vs Animated GIF) -->
                     <div class="w-full max-w-[360px] flex justify-center gap-2 mb-3 mt-3">
-                        <button id="tab-show-strip" class="py-1.5 px-4 bg-white border-2 border-pb-ink rounded-full text-xs font-display font-extrabold shadow-pb-sm text-pb-primary cursor-pointer">
+                        <button id="tab-show-strip" class="py-1.5 px-4 bg-white border-2 border-pb-ink rounded-full text-xs font-display font-extrabold shadow-pb-sm text-pb-primary cursor-pointer" data-pb-text="stripLabel">
                             Photo Strip HD
                         </button>
-                        <button id="tab-show-gif" class="py-1.5 px-4 bg-pb-surface border-2 border-pb-ink rounded-full text-xs font-display font-bold text-pb-text-muted hover:bg-white transition-all cursor-pointer">
+                        <button id="tab-show-gif" class="py-1.5 px-4 bg-pb-surface border-2 border-pb-ink rounded-full text-xs font-display font-bold text-pb-text-muted hover:bg-white transition-all cursor-pointer" data-pb-text="gifLabel">
                             Animated GIF
                         </button>
                     </div>
@@ -451,15 +482,15 @@
                 </div>
 
                 <!-- Right Side: Massive Action Buttons (3 cols) -->
-                <div class="md:col-span-3 flex flex-col items-center md:items-stretch space-y-3 order-3">
+                <div data-pb-col="actions" class="md:col-span-3 flex flex-col items-center md:items-stretch space-y-3 order-3">
                     
                     <!-- Live Custom Message Input -->
                     <div class="w-full bg-white p-3 rounded-2xl border-2 border-pb-ink shadow-pb-sm">
                         <label for="modal-custom-caption" class="block text-xs font-display font-extrabold text-pb-ink mb-1.5 flex items-center justify-between">
-                            <span>Pesan di Foto</span>
+                            <span data-pb-text="captionLabel">Pesan di Foto</span>
                             <span class="text-[10px] text-pb-text-muted font-normal">Langsung tampil di foto</span>
                         </label>
-                        <input id="modal-custom-caption" type="text" maxlength="32" placeholder="Tulis nama geng / pesan..." class="w-full bg-pb-surface/60 border border-pb-ink/30 rounded-xl px-3 py-2 text-xs font-semibold text-pb-text placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-pb-primary focus:ring-1 focus:ring-pb-primary transition-all">
+                        <input id="modal-custom-caption" type="text" maxlength="32" placeholder="Tulis nama geng / pesan..." data-pb-placeholder="captionPlaceholder" class="w-full bg-pb-surface/60 border border-pb-ink/30 rounded-xl px-3 py-2 text-xs font-semibold text-pb-text placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-pb-primary focus:ring-1 focus:ring-pb-primary transition-all">
                     </div>
 
                     <!-- Direct Download Photo Strip -->
@@ -468,9 +499,9 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                             </svg>
-                            <span>UNDUH PHOTO STRIP</span>
+                            <span data-pb-text="downloadLabel">UNDUH PHOTO STRIP</span>
                         </div>
-                        <span class="text-[10px] text-white/80 font-mono">Format JPG HD</span>
+                        <span data-pb-text="downloadSub" class="text-[10px] text-white/80 font-mono">Format JPG HD</span>
                     </a>
 
                     <!-- Direct Download Animated GIF -->
@@ -479,7 +510,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
-                        <span>Unduh Animated GIF</span>
+                        <span data-pb-text="downloadGifLabel">Unduh Animated GIF</span>
                     </a>
 
                     <!-- Retake / New Session Button -->
@@ -487,7 +518,7 @@
                         <svg class="w-4 h-4 text-pb-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
-                        <span>Foto Sesi Baru</span>
+                        <span data-pb-text="newSessionLabel">Foto Sesi Baru</span>
                     </button>
 
                 </div>

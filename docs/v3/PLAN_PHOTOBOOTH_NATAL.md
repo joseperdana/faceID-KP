@@ -460,6 +460,16 @@ Aturan: **feature freeze Kamis 10 Des pukul 21.00.** Jumat hanya perbaikan bug d
 
 **Daftar P1:** panel operator tekan-tahan · `/api/photobooth/config` · Web Share file · `f4` Strip Malam · vendoring pustaka dan font · pita offline + upload ulang otomatis · slider eksposur kamera · `prefers-reduced-motion` · label saklar.
 
+### 6.0 Progres
+
+| Tanggal | Selesai | Catatan |
+|---|---|---|
+| Min 6 Des | Seluruh baris Minggu: registri tema, `theme.css` kp45 dan natal-2026 (sementara, mode kertas), `?tema=`, kelas `pb-*`, dispatcher render. Ditarik dari Senin: `renderFromSpec` dengan 3 bingkai Natal versi kode, `document.fonts.load` (A7), template slot untuk desainer di [`photobooth-natal/`](photobooth-natal/README.md). Dari audit: PB-03 (reset), PB-04, PB-17, PB-20, A4 (pratinjau tiruan dihapus). | KP45 identik piksel dengan acuan di 4 tata letak. ID bingkai Natal memakai ID kartu yang ada (`3-strip` = Strip Lilin, `single-wide` = Kartu Natal, `2x2-grid` = Empat Jendela). Kartu dari `theme.frames` tetap jadwal Selasa. |
+
+| Min 6 Des (lanjutan) | Logika yang tetap terpakai apa pun bentuk flow baru: **PB-01** QR baru digambar setelah upload sukses (status "Menyiapkan kode QR...", gagal/20 dtk → "Kode QR belum jadi" + Coba lagi yang mengirim foto yang sama, jawaban upload sesi lama diabaikan). **PB-06** "Mulai Foto" terkunci sampai frame kamera pertama masuk; panel di tempat kamera dengan penyebab + Coba lagi; kamera tercabut menghentikan sesi. **PB-09** hitungan 60 dtk baru jalan setelah QR siap, ditahan saat QR gagal, diulang setiap sentuhan/ketikan. Celah 600 ms Batal-sebelum-sesi ditutup. | 6 tes E2E baru. KP45 tetap identik piksel. Belum: upload strip terpisah dari GIF (perlu ubah endpoint; GIF dibatasi 2,5 dtk jadi QR tertunda paling lama itu + waktu upload). Pesan yang diketik **sesudah** upload tidak ikut ke foto di `/p` (selesai sendiri saat pesan pindah ke sebelum foto). |
+
+Sisa Senin: pilihan pesan pindah ke sambutan dan tempo PB-05. Keduanya menunggu sketsa flow baru.
+
 ### 6.1 Rencana cadangan saat acara
 
 | Kejadian | Tanda | Tindakan operator | Waktu pulih |
