@@ -2,6 +2,7 @@ import os
 import re
 import uuid
 import base64
+import html
 import socket
 from datetime import datetime, timezone
 from pathlib import Path
@@ -263,9 +264,11 @@ def view_photobooth_photo(photo_id: str):
     gif_src = f"/static/uploads/photobooth/{gif_filename}" if has_gif else ""
 
     return HTMLResponse(
-        content=_PHOTO_PAGE.replace("__IMG__", image_src)
-        .replace("__GIF__", gif_src)
-        .replace("__ID__", photo_id)
+        # html.escape tidak mengubah apa pun untuk ID heksadesimal yang sah, tapi
+        # membuat penyisipan ke HTML aman tanpa bergantung pada regex di atas.
+        content=_PHOTO_PAGE.replace("__IMG__", html.escape(image_src))
+        .replace("__GIF__", html.escape(gif_src))
+        .replace("__ID__", html.escape(photo_id))
         .replace("__TABS__", "" if has_gif else " hidden")
     )
 
