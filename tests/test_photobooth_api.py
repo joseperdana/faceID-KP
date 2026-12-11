@@ -30,13 +30,14 @@ def test_photobooth_upload_success():
     photo_id = data["photo_id"]
     get_res = client.get(f"/p/{photo_id}")
     assert get_res.status_code == 200
-    assert "KP45 Photo Strip" in get_res.text
+    assert "SOLACE" in get_res.text
+    assert f"/static/uploads/photobooth/{photo_id}.jpg" in get_res.text
     assert photo_id in get_res.text
 
 def test_photobooth_view_not_found():
     response = client.get("/p/nonexistent999")
     assert response.status_code == 404
-    assert "Foto Tidak Ditemukan" in response.text
+    assert "Foto tidak ditemukan" in response.text
 
 
 def test_photo_page_rejects_ids_that_are_not_generated_ids(tmp_path, monkeypatch):

@@ -124,6 +124,127 @@ def _photo_file(photo_id: str, ext: str) -> Optional[Path]:
     return Path(candidate)
 
 
+# Halaman tujuan QR, bergaya tema Solace (album foto keluarga lama): dinding krem,
+# foto sebagai cetakan berbingkai, huruf mengikuti poster (Urbanist, Coming Soon).
+# Bukan f-string supaya CSS/JS tidak perlu kurung ganda; nilai yang disisipkan
+# (__IMG__, __GIF__, __ID__) berasal dari nama berkas yang sudah tervalidasi.
+_PHOTO_PAGE = """<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2A1A10">
+<title>Solace — Foto Natal Pemuda 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@500;700;800&family=Coming+Soon&display=swap" rel="stylesheet">
+<style>
+  :root { --cream:#F3EAD6; --paper:#E9DCC0; --wood:#4A2E1C; --velvet:#6B1E24; --gold:#B8913F; --ink:#2A1A10; }
+  * { box-sizing:border-box; margin:0; }
+  html, body { min-height:100%; }
+  body {
+    font-family:"Urbanist","Century Gothic",system-ui,sans-serif; color:var(--wood);
+    background:#d9c9a8 url(/static/assets/photobooth/themes/solace/img/wallpaper.webp) center/420px repeat;
+    min-height:100dvh; display:flex; flex-direction:column; align-items:center;
+    padding:max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none;
+    background:radial-gradient(120% 90% at 50% 40%, rgb(42 26 16 / 0) 40%, rgb(42 26 16 / .45) 100%); }
+  .wrap { position:relative; width:100%; max-width:420px; display:flex; flex-direction:column; flex:1; gap:16px; }
+  header { text-align:center; padding-top:6px; }
+  .mark { font-weight:800; font-size:34px; letter-spacing:.05em; line-height:1; color:var(--wood); }
+  .sub { font-family:"Coming Soon","Comic Neue",system-ui,sans-serif; text-transform:uppercase;
+    letter-spacing:.16em; font-size:12px; margin-top:8px; color:rgb(74 46 28 / .85); }
+  .tabs { display:flex; justify-content:center; gap:6px; }
+  .tabs.hidden { display:none; }
+  .tab { font:700 13px/1 inherit; font-family:inherit; padding:9px 18px; border-radius:999px; cursor:pointer;
+    border:1px solid rgb(74 46 28 / .35); background:rgb(243 234 214 / .7); color:var(--wood); }
+  .tab[aria-pressed="true"] { background:var(--wood); color:var(--cream); border-color:var(--wood); }
+  main { flex:1; display:flex; align-items:center; justify-content:center; }
+  .print { background:var(--cream); padding:10px 10px 14px; transform:rotate(-1.2deg);
+    box-shadow:0 1px 0 rgb(255 255 255 / .6) inset, 0 14px 28px rgb(42 26 16 / .35), 0 3px 6px rgb(42 26 16 / .25); }
+  .print img { display:block; max-width:100%; max-height:62dvh; width:auto; height:auto; }
+  .print img.hidden { display:none; }
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:8px; min-height:50px; border-radius:14px;
+    font:700 15px/1 inherit; font-family:inherit; text-decoration:none; cursor:pointer; }
+  .btn svg { width:18px; height:18px; flex:none; }
+  .btn-primary { background:var(--velvet); color:var(--cream); border:1px solid var(--gold);
+    box-shadow:inset 0 0 0 2px rgb(184 145 63 / .25), 0 6px 14px rgb(107 30 36 / .35); }
+  .btn-ghost { background:rgb(243 234 214 / .85); color:var(--wood); border:1px solid rgb(74 46 28 / .35); }
+  .btn:active { transform:translateY(1px); }
+  .hint { text-align:center; font-size:12px; font-weight:500; color:rgb(74 46 28 / .8); }
+  footer { text-align:center; font-family:"Coming Soon","Comic Neue",system-ui,sans-serif; font-size:11px;
+    letter-spacing:.14em; text-transform:uppercase; color:rgb(74 46 28 / .7); padding-bottom:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark">SOLACE</div>
+    <p class="sub">Natal Pemuda 2026</p>
+  </header>
+
+  <div class="tabs__TABS__" role="group" aria-label="Pilih foto atau GIF">
+    <button type="button" class="tab" id="tab-strip" aria-pressed="true">Foto</button>
+    <button type="button" class="tab" id="tab-gif" aria-pressed="false">GIF</button>
+  </div>
+
+  <main>
+    <div class="print">
+      <img id="img-strip" src="__IMG__" alt="Foto album Solace">
+      <img id="img-gif" class="hidden" src="__GIF__" alt="GIF album Solace" loading="lazy">
+    </div>
+  </main>
+
+  <div class="actions">
+    <a id="btn-download" class="btn btn-primary" href="__IMG__" download="Solace_NatalPemuda2026___ID__.jpg">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+      <span id="btn-download-label">Download foto</span>
+    </a>
+    <button type="button" id="btn-share" class="btn btn-ghost">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+      <span>Bagikan</span>
+    </button>
+  </div>
+  <p class="hint">Kalau download tidak jalan, tekan dan tahan fotonya.</p>
+  <footer>Komisi Pemuda GKI Bromo Malang</footer>
+</div>
+<script>
+(function () {
+  var tabStrip = document.getElementById('tab-strip');
+  var tabGif = document.getElementById('tab-gif');
+  var imgStrip = document.getElementById('img-strip');
+  var imgGif = document.getElementById('img-gif');
+  var btn = document.getElementById('btn-download');
+  var label = document.getElementById('btn-download-label');
+  function show(gif) {
+    imgStrip.classList.toggle('hidden', gif);
+    imgGif.classList.toggle('hidden', !gif);
+    tabStrip.setAttribute('aria-pressed', String(!gif));
+    tabGif.setAttribute('aria-pressed', String(gif));
+    btn.href = gif ? '__GIF__' : '__IMG__';
+    btn.download = gif ? 'Solace_NatalPemuda2026___ID__.gif' : 'Solace_NatalPemuda2026___ID__.jpg';
+    label.textContent = gif ? 'Download GIF' : 'Download foto';
+  }
+  tabStrip.addEventListener('click', function () { show(false); });
+  tabGif.addEventListener('click', function () { show(true); });
+  document.getElementById('btn-share').addEventListener('click', function () {
+    var url = window.location.href;
+    if (navigator.share) {
+      navigator.share({ title: 'Solace — Natal Pemuda 2026', text: 'Foto album Solace, Natal Pemuda 2026 GKI Bromo Malang', url: url }).catch(function () {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).then(function () { alert('Tautan foto sudah disalin.'); });
+    }
+  });
+})();
+</script>
+</body>
+</html>
+"""
+
+
 @router.get("/p/{photo_id}", response_class=HTMLResponse)
 def view_photobooth_photo(photo_id: str):
     file_path = _photo_file(photo_id, ".jpg")
@@ -142,170 +263,39 @@ def view_photobooth_photo(photo_id: str):
     gif_src = f"/static/uploads/photobooth/{gif_filename}" if has_gif else ""
 
     return HTMLResponse(
-        content=f"""<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>KP45 Photo Strip — KP Bromo</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {{
-            theme: {{
-                extend: {{
-                    fontFamily: {{
-                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-                        display: ['"Bricolage Grotesque"', 'sans-serif'],
-                    }},
-                    colors: {{
-                        merdeka: {{
-                            surface: '#fff8f1',
-                            'surface-container': '#faedd2',
-                            'on-surface': '#211b0b',
-                            navy: '#1d3557',
-                            red: '#b7102a',
-                            gold: '#ffd700',
-                        }}
-                    }},
-                    boxShadow: {{
-                        'pesta': '4px 4px 0px #1d3557',
-                        'pesta-sm': '2px 2px 0px #1d3557',
-                    }}
-                }}
-            }}
-        }}
-    </script>
-</head>
-<body class="bg-merdeka-surface text-merdeka-on-surface min-h-screen flex flex-col items-center justify-between p-4 selection:bg-merdeka-red selection:text-white font-sans antialiased">
-    
-    <!-- Top Bar -->
-    <header class="w-full max-w-sm flex items-center justify-between py-3 border-b-2 border-merdeka-navy/15 mb-3">
-        <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-2xl bg-merdeka-red flex items-center justify-center font-display font-extrabold text-xs text-white border-2 border-merdeka-navy shadow-pesta-sm">
-                KP45
-            </div>
-            <div>
-                <h1 class="text-xs font-display font-extrabold tracking-tight text-merdeka-on-surface leading-none">KP45 PHOTO STRIP</h1>
-                <p class="text-[10px] text-slate-500 font-medium mt-0.5">Komisi Pemuda GKI Bromo</p>
-            </div>
-        </div>
-        <a href="/photobooth" class="text-xs font-display font-extrabold text-merdeka-red hover:underline">Booth &rarr;</a>
-    </header>
-
-    <!-- Photo Container & Dual Tabs -->
-    <main class="w-full max-w-sm flex flex-col items-center flex-1 justify-center my-1">
-        
-        <!-- Toggle Tabs if GIF is available -->
-        <div class="{'flex' if has_gif else 'hidden'} justify-center gap-2 mb-2.5 w-full">
-            <button id="mobile-tab-strip" class="py-1 px-4 bg-white border-2 border-merdeka-navy rounded-full text-xs font-display font-extrabold shadow-pesta-sm text-merdeka-red">
-                Photo Strip
-            </button>
-            <button id="mobile-tab-gif" class="py-1 px-4 bg-merdeka-surface-container border-2 border-merdeka-navy rounded-full text-xs font-display font-bold text-merdeka-navy">
-                Animated GIF
-            </button>
-        </div>
-
-        <div class="relative bg-white p-3 rounded-3xl border-[3px] border-merdeka-navy shadow-pesta max-h-[64vh] flex items-center justify-center">
-            <img id="mobile-img-strip" src="{image_src}" alt="KP45 Photo Strip" class="max-h-[58vh] w-auto rounded-2xl object-contain shadow-sm border border-merdeka-navy/20" />
-            <img id="mobile-img-gif" src="{gif_src}" alt="KP45 Animated GIF" class="hidden max-h-[58vh] w-auto rounded-2xl object-contain shadow-sm border border-merdeka-navy/20" />
-        </div>
-    </main>
-
-    <!-- Actions Bottom Bar -->
-    <footer class="w-full max-w-sm flex flex-col gap-2 pt-3 pb-2 border-t-2 border-merdeka-navy/15">
-        <div class="grid grid-cols-2 gap-2">
-            <a id="btn-mobile-download" href="{image_src}" download="KP45_Photo_{photo_id}.jpg" class="py-3 px-3 bg-merdeka-red hover:bg-[#e63946] active:translate-x-0.5 active:translate-y-0.5 text-white rounded-full text-xs font-display font-extrabold text-center shadow-pesta border-2 border-merdeka-navy flex items-center justify-center gap-2 transition-all">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                <span>Simpan Foto</span>
-            </a>
-            
-            <button id="btn-share" class="py-3 px-3 bg-white hover:bg-merdeka-surface-container border-2 border-merdeka-navy active:translate-x-0.5 active:translate-y-0.5 text-merdeka-navy rounded-full text-xs font-display font-extrabold flex items-center justify-center gap-2 transition-all shadow-pesta">
-                <svg class="w-4 h-4 text-merdeka-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                </svg>
-                <span>Bagikan</span>
-            </button>
-        </div>
-
-        <p class="text-center text-[10px] font-mono text-slate-500 mt-0.5">
-            Tekan & tahan foto jika unduhan otomatis terblokir browser.
-        </p>
-    </footer>
-
-    <script>
-        const tabStrip = document.getElementById('mobile-tab-strip');
-        const tabGif = document.getElementById('mobile-tab-gif');
-        const imgStrip = document.getElementById('mobile-img-strip');
-        const imgGif = document.getElementById('mobile-img-gif');
-        const btnDownload = document.getElementById('btn-mobile-download');
-
-        if (tabStrip && tabGif) {{
-            tabStrip.addEventListener('click', () => {{
-                imgStrip.classList.remove('hidden');
-                imgGif.classList.add('hidden');
-                tabStrip.className = "py-1 px-4 bg-white border-2 border-merdeka-navy rounded-full text-xs font-display font-extrabold shadow-pesta-sm text-merdeka-red";
-                tabGif.className = "py-1 px-4 bg-merdeka-surface-container border-2 border-merdeka-navy rounded-full text-xs font-display font-bold text-merdeka-navy";
-                btnDownload.href = "{image_src}";
-                btnDownload.download = "KP45_Photo_{photo_id}.jpg";
-            }});
-
-            tabGif.addEventListener('click', () => {{
-                imgGif.classList.remove('hidden');
-                imgStrip.classList.add('hidden');
-                tabGif.className = "py-1 px-4 bg-white border-2 border-merdeka-navy rounded-full text-xs font-display font-extrabold shadow-pesta-sm text-merdeka-navy";
-                tabStrip.className = "py-1 px-4 bg-merdeka-surface-container border-2 border-merdeka-navy rounded-full text-xs font-display font-bold text-merdeka-navy";
-                btnDownload.href = "{gif_src}";
-                btnDownload.download = "KP45_Animated_{photo_id}.gif";
-            }});
-        }}
-
-        document.getElementById('btn-share').addEventListener('click', async () => {{
-            if (navigator.share) {{
-                try {{
-                    await navigator.share({{
-                        title: 'KP45 Photo Strip',
-                        text: 'Photo Strip KP45 di Komisi Pemuda GKI Bromo Malang!',
-                        url: window.location.href
-                    }});
-                }} catch (err) {{
-                    console.log('Share dismissed');
-                }}
-            }} else {{
-                await navigator.clipboard.writeText(window.location.href);
-                alert('Tautan foto berhasil disalin ke papan klip!');
-            }}
-        }});
-    </script>
-</body>
-</html>
-        """
+        content=_PHOTO_PAGE.replace("__IMG__", image_src)
+        .replace("__GIF__", gif_src)
+        .replace("__ID__", photo_id)
+        .replace("__TABS__", "" if has_gif else " hidden")
     )
 
 
 def _photo_not_found() -> HTMLResponse:
     return HTMLResponse(
         status_code=404,
-        content="""
-            <!DOCTYPE html>
-            <html lang="id">
-            <head>
-                <meta charset="UTF-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <title>Foto Tidak Ditemukan — KP Bromo</title>
-                <script src="https://cdn.tailwindcss.com"></script>
-            </head>
-            <body class="bg-[#fff8f1] text-[#211b0b] min-h-screen flex items-center justify-center p-6 text-center">
-                <div class="max-w-md bg-white p-8 rounded-3xl border-[3px] border-[#1d3557] shadow-[4px_4px_0px_#1d3557]">
-                    <h1 class="text-xl font-bold text-[#b7102a] mb-2">Foto Tidak Ditemukan</h1>
-                    <p class="text-sm text-slate-600 mb-6">Foto mungkin sudah kedaluwarsa atau tautan salah.</p>
-                    <a href="/photobooth" class="inline-block px-6 py-2.5 bg-[#b7102a] hover:bg-[#e63946] rounded-full text-xs font-bold text-white shadow-[2px_2px_0px_#1d3557] border-2 border-[#1d3557]">Buka Photobooth</a>
-                </div>
-            </body>
-            </html>
-            """
+        content="""<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foto tidak ditemukan — Solace</title>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@500;800&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:24px;
+    font-family:"Urbanist","Century Gothic",system-ui,sans-serif; color:#4A2E1C;
+    background:#d9c9a8 url(/static/assets/photobooth/themes/solace/img/wallpaper.webp) center/420px repeat; }
+  .card { max-width:360px; text-align:center; background:#F3EAD6; padding:28px 24px; transform:rotate(-1deg);
+    box-shadow:0 14px 28px rgb(42 26 16 / .35); }
+  h1 { font-size:22px; font-weight:800; margin:0 0 8px; }
+  p { font-size:14px; font-weight:500; margin:0; line-height:1.5; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Foto tidak ditemukan</h1>
+    <p>Tautannya mungkin salah atau fotonya sudah dihapus. Coba scan ulang kode QR di photobooth.</p>
+  </div>
+</body>
+</html>
+"""
     )
