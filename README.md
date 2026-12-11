@@ -4,7 +4,7 @@ Face-recognition attendance kiosk for a youth congregation of 70–130 members a
 (the range this repo's own docs record).
 Replaces a paper sign-in sheet that bottlenecked at the door every week.
 
-Built and operated in production since 2025 — this is not a demo.
+Built and operated in production since 2025, in weekly use at the venue.
 
 [![Python](https://img.shields.io/badge/Python-3.12-3670A0?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -18,7 +18,7 @@ Built and operated in production since 2025 — this is not a demo.
 ## What it does
 
 A member walks up to a kiosk tablet. The camera detects a stable face, matches it against
-enrolled members, and logs attendance — no queue, no sign-in sheet, no proxy check-ins.
+enrolled members, and logs attendance. No sign-in sheet, and nobody checks in on someone else's behalf.
 
 Beyond check-in, the same service runs the congregation's live Q&A screen, a photobooth
 pipeline, and an admin analytics dashboard.
@@ -71,7 +71,7 @@ Interactive diagrams (open the HTML files locally):
 The member set is 70–130 people. At that scale an ANN index buys nothing measurable,
 while a separate vector store would add a second system to deploy, back up and keep in sync
 with the member table. Keeping vectors in the same Postgres row as the member record means
-a match and its metadata come back in one ACID transaction with no extra network hop, and Supabase RLS covers both at once.
+a match and its metadata come back in one ACID transaction with no extra network hop, and one RLS policy set covers both tables on the client path.
 This decision would need revisiting at a much larger member count.
 (Caveat: the committed migrations contain no `vector(512)` DDL; that column was created outside them.)
 
@@ -101,8 +101,8 @@ SlowAPI limits login and auth routes to 5/min, kiosk routes to 30/min and 60/min
 observability routes to 20/min and 60/min.
 
 **Face embeddings, not photos, are the stored artifact.**
-The matching path persists 512-dim vectors rather than images. A leaked embedding is far less
-damaging than a leaked face photo, and the system never needs the original image again after
+The matching path persists 512-dim vectors rather than images. A leaked embedding is worth less to an attacker
+than a leaked face photo, though inversion attacks mean it is not harmless, and the system never needs the original image again after
 enrollment.
 
 **Security caveat: RLS protects clients, not the server path.**
